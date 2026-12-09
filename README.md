@@ -273,9 +273,13 @@ N more times. Assumption failures and ignored tests are never retried.
 The Orbit plugin for Android Studio runs the Gradle tasks above from the IDE. It needs the Gradle
 plugin (section 3) applied to the module.
 
-**Install:** build it with `./gradlew buildPlugin` in `orbit-studio-plugin/`, then in Android Studio
-go to **Settings → Plugins → ⚙ → Install Plugin from Disk…** and pick
-`orbit-studio-plugin/build/distributions/orbit-studio-plugin-<version>.zip`.
+**Install:** download `orbit-studio-plugin-<version>.zip` from the
+[latest release](https://github.com/rajvinodh/orbit/releases/latest). Don't unzip it. In Android Studio,
+go to **Settings → Plugins → ⚙ → Install Plugin from Disk…**, pick the zip, and restart the IDE.
+It needs Android Studio 2024.3 (Meerkat) or newer.
+
+To build it yourself instead, run `./gradlew buildPlugin` in `orbit-studio-plugin/`. The zip is
+written to `orbit-studio-plugin/build/distributions/`.
 
 **Run tests:**
 - Right-click a test method, a test class, or the `androidTest` folder, and choose **Run with

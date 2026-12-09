@@ -56,11 +56,21 @@ Publishing `orbit-client` fails if `ANDROID_HOME` has no `platforms/android-*` (
 publish an empty jar).
 
 ```bash
-# 1. Bump VERSION_NAME in gradle.properties, commit, push
+# 1. Bump VERSION_NAME in gradle.properties and pluginVersion in orbit-studio-plugin/gradle.properties,
+#    commit, push
 # 2. Tag. release.yml checks the tag matches VERSION_NAME, runs tests, signs and uploads
 git tag v1.0.2 && git push origin v1.0.2
 # 3. Click "Publish" on the deployment at https://central.sonatype.com/publishing/deployments
+# 4. Build the Android Studio plugin and attach it to a GitHub Release for the same tag
+(cd orbit-studio-plugin && ./gradlew buildPlugin)
+gh release create v1.0.2 orbit-studio-plugin/build/distributions/orbit-studio-plugin-1.0.2.zip \
+  --title "Orbit 1.0.2" --generate-notes
+#    (no gh? GitHub → Releases → Draft a new release → choose tag v1.0.2 → attach the zip)
 ```
+
+The Studio plugin is built locally, not in `release.yml`: it compiles against a local Android
+Studio (`studioPath`), which the CI runner doesn't have. Create the release only after the tag is
+pushed. `gh release create` with a new tag creates that tag on GitHub, which starts `release.yml`.
 
 The workflow needs these repository secrets (same values as `page-objects-annonated`):
 `MAVENCENTRAL_USERNAME` and `MAVENCENTRAL_PASSWORD` (a Central Portal user token), `SIGNING_KEY`
