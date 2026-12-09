@@ -27,3 +27,6 @@ orbit-report/dist/
 # Publishing secrets
 secring.gpg
 *.gpg
+
+# IntelliJ Platform Gradle Plugin cache (orbit-studio-plugin)
+.intellijPlatform/

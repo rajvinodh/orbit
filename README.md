@@ -268,6 +268,35 @@ N more times. Assumption failures and ignored tests are never retried.
 - If the device disconnects during a retry, the test is recorded as FAIL due to disconnection,
   like any other interrupted test.
 
+## 4. Run from Android Studio
+
+The Orbit plugin for Android Studio runs the Gradle tasks above from the IDE. It needs the Gradle
+plugin (section 3) applied to the module.
+
+**Install:** build it with `./gradlew buildPlugin` in `orbit-studio-plugin/`, then in Android Studio
+go to **Settings → Plugins → ⚙ → Install Plugin from Disk…** and pick
+`orbit-studio-plugin/build/distributions/orbit-studio-plugin-<version>.zip`.
+
+**Run tests:**
+- Right-click a test method, a test class, or the `androidTest` folder, and choose **Run with
+  Orbit**. The gutter's run menu also offers the Orbit configuration.
+- Or add one yourself: **Run → Edit Configurations… → + → Orbit**.
+
+**Which task runs:** by default the Orbit task for the build variant selected in the **Build
+Variants** tool window, e.g. `orbitFreeDebugAndroidTest` when `freeDebug` is selected. Switching the
+variant there switches what Orbit runs, as it does for Android Studio's own instrumented tests. If the
+selected variant has no androidTest APK (e.g. a release variant), the run stops and names the
+variants that do. You can also pick a specific variant's task, or `orbitTest` for prebuilt APKs.
+
+**The Orbit run configuration** has a field for each per-run option: Gradle task, test class and method, device serials, execution mode, retries, video,
+logcat, clear app data, instrumentation args and extra Gradle arguments. Each one is passed as a
+`-Porbit.*` property. An empty field or "From orbit.gradle" leaves your `orbit.gradle` in charge.
+Settings in the Orbit *template* (Edit Configurations → Edit configuration templates) apply to every
+configuration created from code.
+
+When the run ends, a notification links to the Orbit report. Tick **Open the report in the browser
+when the run ends** to open it automatically.
+
 ## License
 
 [Apache 2.0](LICENSE). To contribute, see [CONTRIBUTION_GUIDE.md](CONTRIBUTION_GUIDE.md).

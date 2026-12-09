@@ -1,0 +1,45 @@
+<idea-plugin>
+  <id>io.github.rajvinodh.orbit.studio</id>
+  <name>Orbit</name>
+  <vendor url="https://github.com/rajvinodh/orbit">Vinodh Raj R</vendor>
+  <description><![CDATA[
+    Run Android instrumentation tests on several devices at once with
+    <a href="https://github.com/rajvinodh/orbit">Orbit</a>, from Android Studio.
+    <ul>
+      <li>An <b>Orbit</b> run configuration: the Gradle task (by default the one for the build
+          variant selected in Build Variants), test class or method, devices,
+          execution mode (DISTRIBUTE / FANOUT), retries, video, logcat.</li>
+      <li><b>Run with Orbit</b> on a test method, a test class or an androidTest folder,
+          from the editor, the gutter ▶ menu and the project view.</li>
+      <li>A notification that opens the Orbit report when the run ends.</li>
+    </ul>
+    Needs the <code>io.github.rajvinodh.orbit</code> Gradle plugin in the module.
+  ]]></description>
+
+  <depends>com.intellij.modules.platform</depends>
+  <depends>com.intellij.java</depends>
+  <depends>com.intellij.gradle</depends>
+  <depends>org.jetbrains.android</depends>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <configurationType implementation="io.github.rajvinodh.orbit.studio.OrbitRunConfigurationType"/>
+    <runConfigurationProducer
+        implementation="io.github.rajvinodh.orbit.studio.OrbitRunConfigurationProducer"/>
+    <notificationGroup id="Orbit" displayType="BALLOON"/>
+    <!-- "Run with Orbit" in the gutter ▶ menu of test classes and methods. -->
+    <runLineMarkerContributor language="JAVA"
+        implementationClass="io.github.rajvinodh.orbit.studio.OrbitRunLineMarkerContributor"/>
+    <runLineMarkerContributor language="kotlin"
+        implementationClass="io.github.rajvinodh.orbit.studio.OrbitRunLineMarkerContributor"/>
+  </extensions>
+
+  <actions>
+    <action id="Orbit.RunWithOrbit"
+            class="io.github.rajvinodh.orbit.studio.RunWithOrbitAction"
+            text="Run with Orbit"
+            description="Run these instrumentation tests on your devices with Orbit"
+            icon="/icons/orbit.svg">
+      <add-to-group group-id="RunContextGroupInner" anchor="last"/>
+    </action>
+  </actions>
+</idea-plugin>

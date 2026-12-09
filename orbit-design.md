@@ -23,7 +23,8 @@
 14. [Testing Strategy](#14-testing-strategy)
 15. [Dependency Decisions](#15-dependency-decisions)
 16. [Gradle Plugin](#16-gradle-plugin)
-17. [Contribution Guide](CONTRIBUTION_GUIDE.md)
+17. [Android Studio Plugin](#17-android-studio-plugin)
+18. [Contribution Guide](CONTRIBUTION_GUIDE.md)
 
 ---
 
@@ -144,8 +145,21 @@ orbit/
 │       ├── OrbitPlugin.kt               ← registers `orbit { }`, orbitRunner config, tasks
 │       ├── OrbitExtension.kt            ← `orbit { }` DSL
 │       ├── GradleOverrides.kt           ← -Porbit.* per-run overrides
-│       ├── OrbitTestTask.kt             ← orbitTest / orbit<Variant>AndroidTest; runs the CLI main in a new JVM
+│       ├── OrbitTestTask.kt             ← orbitTest; runs the CLI main in a new JVM
+│       ├── OrbitVariantTestTask.kt      ← orbit<Variant>AndroidTest: APK dirs as inputs, APK picked at execution
 │       └── AndroidVariantWiring.kt      ← AGP Variant API → per-variant tasks
+│
+├── orbit-studio-plugin/                 ← Android Studio plugin (§17); standalone Gradle build
+│   └── src/main/kotlin/io/github/rajvinodh/orbit/studio/
+│       ├── OrbitRunConfigurationType.kt ← "Orbit" run configuration type + icon
+│       ├── OrbitRunConfiguration.kt     ← ExternalSystemRunConfiguration running an Orbit Gradle task
+│       ├── OrbitOptions.kt              ← stored options → -Porbit.* properties
+│       ├── OrbitSettingsEditor.kt       ← the run configuration form
+│       ├── OrbitRunnableState.kt        ← Gradle run + "Open report" notification
+│       ├── OrbitTestTarget.kt           ← PSI/UAST → module dir, class, method
+│       ├── OrbitRunConfigurationProducer.kt ← configurations from the editor / project view
+│       ├── OrbitRunLineMarkerContributor.kt ← "Run with Orbit" in the gutter ▶ menu (merged with Run/Debug)
+│       └── RunWithOrbitAction.kt        ← "Run with Orbit" context menu action
 │
 ├── orbit-client/                        ← Android library (OrbitRule equivalent)
 │   └── src/main/java/com/phonepe/orbit/
@@ -1621,9 +1635,71 @@ exit code: 0 → print report link · 1 → tests failed (fail build unless igno
 `test-app` includes the orbit build in `pluginManagement { includeBuild("..") }`, applies the plugin in `composeApp`, and
 keeps its config in `test-app/composeApp/orbit.gradle`, which is the reference for teams.
 
-### Phase 2: Android Studio plugin (planned)
+## 17. Android Studio Plugin
 
-`orbit-intellij` module (IntelliJ Platform Gradle Plugin 2.x). It adds gutter run icons and an "Orbit" run configuration for
-`@Test` classes/methods under `src/androidTest`, which run `orbit<Variant>AndroidTest -Porbit.className/methodName`. A
-JUnit-style results tree needs a TeamCity-service-message `ITestRunListener` in the runner (pluggable via
-`RunConfig.testRunListeners`) feeding `SMTRunnerConsoleView`.
+**Module:** `orbit-studio-plugin`, plugin id `io.github.rajvinodh.orbit.studio`. A **standalone Gradle build** (own
+wrapper, Gradle 9, Kotlin 2.4, IntelliJ Platform Gradle Plugin 2.x): the IntelliJ Platform needs a newer Kotlin than the
+root build's 1.9, and two Kotlin Gradle plugin versions cannot share one build. Compiled against a local Android Studio
+(`studioPath` in its `gradle.properties`).
+
+**Goal:** run Orbit from the IDE the way Android Studio runs instrumentation tests, without typing Gradle commands.
+
+### How a run works
+
+```
+"Run with Orbit" / gutter / Run widget
+        │
+        ▼
+OrbitRunConfigurationProducer ── OrbitTestTarget.from(psi) ──► module dir, class (JVM name), method
+        │
+        ▼
+OrbitRunConfiguration (extends ExternalSystemRunConfiguration, system = Gradle)
+   options: OrbitOptions ──gradleProperties()──► scriptParameters: -Porbit.className=… -Porbit.devices=…
+   externalProjectPath = module dir
+   taskNames = [options.task] or, when empty, [orbit<SelectedVariant>AndroidTest] (OrbitTasks, at run time)
+        │ getState()
+        ▼
+OrbitRunnableState (extends ExternalSystemRunnableState)
+   Gradle task runs in the Run tool window (cancel / rerun as for any Gradle task)
+   ProcessListener reads OrbitTestTask's "Orbit report: file:///…" or "Orbit: tests failed. See file:///…"
+        │ processTerminated
+        ▼
+Notification "Orbit: tests passed/failed" + "Open report" (optionally opened automatically)
+```
+
+- **Gradle task, not the runner directly.** The plugin never resolves orbit-runner or builds APKs itself. The
+  `-Porbit.*` overrides of §16 are the whole contract, so the run configuration behaves exactly like the command line and
+  the project's `orbit.gradle` stays the source of defaults. An empty field / `From orbit.gradle` passes nothing.
+- **Targets.** `OrbitTestTarget` accepts sources under `src/androidTest*/` and KMP's `src/androidInstrumentedTest*/`.
+  The module dir is the parent of `src`. Java and Kotlin both go through UAST. A method needs `@org.junit.Test`. A class
+  needs at least one such method and must not be abstract. Class names are JVM binary names (`Outer$Inner`), as
+  instrumentation expects. A directory, or a file with several test classes, runs every test of the module.
+- **Task = selected build variant.** An empty task (the default) is resolved when the run starts, from Android Studio's
+  synced model (`GradleAndroidModel` of the module whose external project path is the module dir): the variant selected
+  in Build Variants → `orbit<Variant>AndroidTest`, as for Studio's own instrumented tests. Variants with an androidTest
+  APK are those with a `testApplicationId` (the `testBuildType` ones), which are exactly the variants the Gradle plugin
+  registers tasks for. A selected variant without one, a module with none, or an unsynced/non-Android module fails the
+  run with a message rather than guessing a flavor. The editor lists those variants' tasks plus `orbitTest`, and accepts
+  any typed task name.
+- **Templates.** The producer starts from the Orbit template configuration and sets only the module, class and method,
+  so defaults put in the template (devices, mode, retries…) apply to every configuration created from code.
+- **Debug is disabled** (`isDebuggingDisabled`): it would attach to the Gradle daemon, not to the app.
+- `OrbitOptions` is immutable, so `clone()` of a run configuration never shares option state.
+
+### Key invariants
+
+- `GradleAndroidModel` is not a stable API: it is touched only in `OrbitTasks.variantsOf`, where a `LinkageError` degrades
+  to "choose a task". The plugin depends on `org.jetbrains.android`, so it loads only in Android Studio (or IntelliJ with
+  the Android plugin).
+- Every option maps 1:1 to a `-Porbit.<name>` property the Gradle plugin reads. Adding a run configuration option means
+  adding the property to the Gradle plugin first.
+- The report link is parsed from the task output. If `OrbitTestTask` changes those two messages, update `ReportLinks`.
+- `since-build` is 243 (TextFieldWithBrowseButton.addBrowseFolderListener(Project, FileChooserDescriptor)), with JVM
+  target 21, so the plugin also loads in Android Studio releases older than the one it is compiled against.
+
+### Not yet
+
+- A JUnit-style results tree: needs a TeamCity-service-message `ITestRunListener` in the runner (pluggable via
+  `RunConfig.testRunListeners`) feeding `SMTRunnerConsoleView`.
+- A device picker for the serials field (today: comma-separated text).
+- JetBrains Marketplace publishing (today: install from disk).

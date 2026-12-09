@@ -62,7 +62,11 @@ spotless {
     endWithNewline()
   }
   kotlin {
-    target("orbit-runner/src/**/*.kt", "orbit-gradle-plugin/src/**/*.kt")
+    target(
+      "orbit-runner/src/**/*.kt",
+      "orbit-gradle-plugin/src/**/*.kt",
+      "orbit-studio-plugin/src/**/*.kt",
+    )
     ktfmt("0.51").googleStyle()
     trimTrailingWhitespace()
     endWithNewline()

@@ -33,6 +33,20 @@ cd test-app
 
 Integration guide for app teams: [`orbit-gradle-plugin/README.md`](orbit-gradle-plugin/README.md).
 
+### Android Studio plugin (`orbit-studio-plugin`)
+
+A standalone Gradle build with its own wrapper, so run it from its directory. It compiles against the
+Android Studio at `studioPath` (`orbit-studio-plugin/gradle.properties`, default
+`/Applications/Android Studio.app`). Override it with `-PstudioPath=...`.
+
+```bash
+cd orbit-studio-plugin
+./gradlew test            # unit tests (no IDE, no device)
+./gradlew buildPlugin     # build/distributions/orbit-studio-plugin-<version>.zip → Install Plugin from Disk
+./gradlew runIde          # a sandbox Android Studio with the plugin; open test-app/ in it
+./gradlew verifyPluginStructure
+```
+
 ### Release to Maven Central
 
 `orbit-runner`, `orbit-client`, `orbit-client-android` (AAR) and `orbit-gradle-plugin` (plus its
@@ -182,7 +196,7 @@ npm run preview    # preview the built dist/
 ./gradlew spotlessApply   # auto-format in place
 ```
 
-Covers `orbit-runner`, `orbit-client`, `orbit-client-android` (`*.java`, `*.kt` via ktfmt/Google Java Format) and all `*.gradle.kts` files.
+Covers `orbit-runner`, `orbit-client`, `orbit-client-android`, `orbit-gradle-plugin`, `orbit-studio-plugin` (`*.java`, `*.kt` via ktfmt/Google Java Format) and all `*.gradle.kts` files.
 
 ---
 
