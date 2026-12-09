@@ -39,6 +39,8 @@ class OrbitTasksTest {
   @Test
   fun `unsynced or non-Android module asks to sync or choose a task`() {
     val r = OrbitTasks.resolve(null)
-    assertThat((r as Resolution.Problem).message).contains("Sync the project").contains("choose a task")
+    assertThat((r as Resolution.Problem).message)
+      .contains("Sync the project")
+      .contains("choose a task")
   }
 }

@@ -53,7 +53,9 @@ class OrbitRunnableState(
           "The Orbit report is ready.",
           if (failedRun) NotificationType.WARNING else NotificationType.INFORMATION,
         )
-        .addAction(NotificationAction.createSimpleExpiring("Open report") { BrowserUtil.browse(url) })
+        .addAction(
+          NotificationAction.createSimpleExpiring("Open report") { BrowserUtil.browse(url) }
+        )
         .notify(project)
     }
   }

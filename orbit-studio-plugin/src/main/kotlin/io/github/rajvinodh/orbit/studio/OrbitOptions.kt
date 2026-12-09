@@ -59,7 +59,10 @@ data class OrbitOptions(
     prop("className", className)
     prop("methodName", methodName)
     prop("executionMode", executionMode)
-    prop("devices", devices.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(","))
+    prop(
+      "devices",
+      devices.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(","),
+    )
     prop("retries", retries)
     prop("recordVideo", recordVideo)
     prop("trackLogcat", trackLogcat)

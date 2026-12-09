@@ -16,11 +16,11 @@ import org.jdom.Element
 import org.jetbrains.plugins.gradle.util.GradleConstants
 
 /**
- * Runs an Orbit Gradle task with the options turned into `-Porbit.*` properties. By default the task
- * is `orbit<Variant>AndroidTest` for the module's selected build variant.
+ * Runs an Orbit Gradle task with the options turned into `-Porbit.*` properties. By default the
+ * task is `orbit<Variant>AndroidTest` for the module's selected build variant.
  *
- * Built on the Gradle run machinery so the run shows up in the Run tool window like any Gradle task,
- * with its build output, cancellation and rerun.
+ * Built on the Gradle run machinery so the run shows up in the Run tool window like any Gradle
+ * task, with its build output, cancellation and rerun.
  */
 class OrbitRunConfiguration(project: Project, factory: ConfigurationFactory, name: String) :
   ExternalSystemRunConfiguration(GradleConstants.SYSTEM_ID, project, factory, name) {
@@ -73,7 +73,12 @@ class OrbitRunConfiguration(project: Project, factory: ConfigurationFactory, nam
    * selected in Build Variants, so switching variants there switches what Orbit runs.
    */
   private fun resolveTask(): String {
-    options.task.trim().takeIf { it.isNotEmpty() }?.let { return it }
+    options.task
+      .trim()
+      .takeIf { it.isNotEmpty() }
+      ?.let {
+        return it
+      }
     return when (
       val r = OrbitTasks.resolve(OrbitTasks.variantsOf(project, options.gradleProjectPath))
     ) {

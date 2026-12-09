@@ -33,7 +33,8 @@ data class OrbitTestTarget(
       val moduleDir = moduleDirOf(path) ?: return null
 
       val method = element.getUastParentOfType(UMethod::class.java, false)
-      val cls = (method?.uastParent as? UClass) ?: element.getUastParentOfType(UClass::class.java, false)
+      val cls =
+        (method?.uastParent as? UClass) ?: element.getUastParentOfType(UClass::class.java, false)
       if (method != null && cls != null && isTest(method)) {
         val name = jvmName(cls) ?: return null
         return OrbitTestTarget(moduleDir, name, method.name)
@@ -51,7 +52,8 @@ data class OrbitTestTarget(
       }
     }
 
-    private val ANDROID_TEST_DIR = Regex("""^(.+)/src/(androidTest|androidInstrumentedTest)[^/]*/""")
+    private val ANDROID_TEST_DIR =
+      Regex("""^(.+)/src/(androidTest|androidInstrumentedTest)[^/]*/""")
 
     /**
      * The Gradle module directory for a path inside its androidTest sources (also KMP's

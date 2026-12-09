@@ -9,10 +9,10 @@ import org.gradle.api.artifacts.Configuration
  * Registers `orbit<Variant>AndroidTest` for every application variant that has an androidTest
  * component, e.g. `orbitDebugAndroidTest`, `orbitFreeDebugAndroidTest`.
  *
- * The APKs come from AGP's public artifacts API (`SingleArtifact.APK`). Wiring those directories into
- * the task's inputs is what makes Gradle build (assemble) both APKs before Orbit runs; the APK file
- * in each is picked at execution time (see [OrbitVariantTestTask]). The packages
- * and runner come from the variant, so nothing has to be configured by hand.
+ * The APKs come from AGP's public artifacts API (`SingleArtifact.APK`). Wiring those directories
+ * into the task's inputs is what makes Gradle build (assemble) both APKs before Orbit runs; the APK
+ * file in each is picked at execution time (see [OrbitVariantTestTask]). The packages and runner
+ * come from the variant, so nothing has to be configured by hand.
  *
  * Only loaded when `com.android.application` is applied: AGP is compileOnly.
  */
@@ -47,4 +47,3 @@ internal object AndroidVariantWiring {
     }
   }
 }
-

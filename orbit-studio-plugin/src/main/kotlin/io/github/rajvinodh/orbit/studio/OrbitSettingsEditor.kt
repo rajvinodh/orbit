@@ -6,11 +6,11 @@ import com.intellij.openapi.options.SettingsEditor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.TextFieldWithBrowseButton
+import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
-import com.intellij.ui.DocumentAdapter
 import javax.swing.DefaultComboBoxModel
 import javax.swing.JComponent
 import javax.swing.event.DocumentEvent
@@ -114,11 +114,15 @@ class OrbitSettingsEditor(private val project: Project) :
   private fun selectedTask(): String =
     when (val item = task.editor.item ?: task.selectedItem) {
       is TaskChoice -> item.task
-      else -> (item?.toString() ?: "").trim().let { typed ->
-        // Typing over a listed label (or re-selecting it) maps back to its task.
-        (0 until task.itemCount).map { task.getItemAt(it) }.filterIsInstance<TaskChoice>()
-          .firstOrNull { it.label == typed }?.task ?: typed
-      }
+      else ->
+        (item?.toString() ?: "").trim().let { typed ->
+          // Typing over a listed label (or re-selecting it) maps back to its task.
+          (0 until task.itemCount)
+            .map { task.getItemAt(it) }
+            .filterIsInstance<TaskChoice>()
+            .firstOrNull { it.label == typed }
+            ?.task ?: typed
+        }
     }
 
   private data class TaskChoice(val task: String, val label: String) {

@@ -21,7 +21,8 @@ object OrbitTasks {
 
   const val PREBUILT = "orbitTest"
 
-  fun forVariant(variant: String) = "orbit${variant.replaceFirstChar { it.uppercaseChar() }}AndroidTest"
+  fun forVariant(variant: String) =
+    "orbit${variant.replaceFirstChar { it.uppercaseChar() }}AndroidTest"
 
   sealed interface Resolution {
     data class Task(val name: String) : Resolution
@@ -38,7 +39,9 @@ object OrbitTasks {
         )
       variants.selected in variants.testable -> Resolution.Task(forVariant(variants.selected))
       variants.testable.isEmpty() ->
-        Resolution.Problem("No build variant of this module has instrumentation tests (androidTest).")
+        Resolution.Problem(
+          "No build variant of this module has instrumentation tests (androidTest)."
+        )
       else ->
         Resolution.Problem(
           "The selected build variant '${variants.selected}' has no androidTest APK. Select " +
