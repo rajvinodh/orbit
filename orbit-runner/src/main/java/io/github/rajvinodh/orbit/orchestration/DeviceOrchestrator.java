@@ -24,6 +24,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 
@@ -34,16 +35,34 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class DeviceOrchestrator {
 
+  private static final long DISCONNECT_GRACE_MS = 2_000;
+  private static final long DISCONNECT_POLL_MS = 250;
+
   private final RunConfig config;
   private final TestExecutionPipeline pipeline;
   private final IDevice device;
+  private final Predicate<IDevice> isConnected;
 
   private volatile DeviceSession completedSession;
 
   public DeviceOrchestrator(RunConfig config, TestExecutionPipeline pipeline, IDevice device) {
+    this(config, pipeline, device, IDevice::isOnline);
+  }
+
+  /**
+   * @param isConnected source of truth for "is this device still there?" — consulted whenever a
+   *     test errors or its run fails, because ddmlib usually reports a dropped device as an
+   *     ordinary testRunFailed rather than throwing.
+   */
+  public DeviceOrchestrator(
+      RunConfig config,
+      TestExecutionPipeline pipeline,
+      IDevice device,
+      Predicate<IDevice> isConnected) {
     this.config = config;
     this.pipeline = pipeline;
     this.device = device;
+    this.isConnected = isConnected;
   }
 
   public IDevice getDevice() {
@@ -78,11 +97,19 @@ public class DeviceOrchestrator {
     try {
       pipeline.execute(
           device, ctx, runner, List.of(orbitListener, session.getMulticast()), orbitListener);
+    } catch (DeviceDisconnectedException e) {
+      throw e;
     } catch (Exception e) {
-      if (isDisconnect(e)) {
+      if (looksLikeDisconnect(e) || !stillConnected()) {
         throw new DeviceDisconnectedException(device.getSerialNumber(), e);
       }
       throw e;
+    }
+
+    String runFailure = orbitListener.getRunFailureMessage();
+    if (runFailure != null && !stillConnected()) {
+      throw new DeviceDisconnectedException(
+          device.getSerialNumber(), new IllegalStateException(runFailure));
     }
 
     TestResult result = orbitListener.getLastResult();
@@ -92,8 +119,8 @@ public class DeviceOrchestrator {
       }
       session.addTestResult(test, result);
     }
-    if (orbitListener.getRunFailureMessage() != null) {
-      session.addException(orbitListener.getRunFailureMessage());
+    if (runFailure != null) {
+      session.addException(runFailure);
     }
     return result;
   }
@@ -165,12 +192,30 @@ public class DeviceOrchestrator {
     return runner;
   }
 
-  private boolean isDisconnect(Exception e) {
+  /** Fast path: ddmlib/adb error text that only ever means the device is gone. */
+  private boolean looksLikeDisconnect(Exception e) {
     String msg = e.getMessage();
     return msg != null
         && (msg.contains("device offline")
             || msg.contains("device not found")
-            || msg.contains("Connection refused")
-            || e.getClass().getSimpleName().contains("Timeout"));
+            || msg.contains("Connection refused"));
+  }
+
+  /**
+   * ADB can take a moment to notice a vanished device, so poll briefly before concluding it is
+   * still there. Only runs on the failure path (exception or testRunFailed).
+   */
+  private boolean stillConnected() {
+    long deadline = System.currentTimeMillis() + DISCONNECT_GRACE_MS;
+    while (true) {
+      if (!isConnected.test(device)) return false;
+      if (System.currentTimeMillis() >= deadline) return true;
+      try {
+        Thread.sleep(DISCONNECT_POLL_MS);
+      } catch (InterruptedException ie) {
+        Thread.currentThread().interrupt();
+        return isConnected.test(device);
+      }
+    }
   }
 }

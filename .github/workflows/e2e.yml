@@ -40,6 +40,17 @@ jobs:
         run: ./gradlew :composeApp:assembleDebug :composeApp:assembleDebugAndroidTest
         working-directory: test-app
 
+      # VideoRecorder shells out to scrcpy; without it the run silently has no videos.
+      # apt's scrcpy (1.x) lacks --no-playback, so use the pinned static release.
+      - name: Install scrcpy
+        env:
+          SCRCPY_VERSION: v3.1
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/scrcpy.tar.gz" \
+            "https://github.com/Genymobile/scrcpy/releases/download/${SCRCPY_VERSION}/scrcpy-linux-x86_64-${SCRCPY_VERSION}.tar.gz"
+          tar -xzf "$RUNNER_TEMP/scrcpy.tar.gz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/scrcpy-linux-x86_64-${SCRCPY_VERSION}" >> "$GITHUB_PATH"
+
       - name: Enable KVM (faster emulator)
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -47,18 +58,25 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Run E2E tests on AVD
+      # The action boots emulator-5554; the script adds emulator-5556 from the same system image,
+      # runs the E2E suite on both, then the disconnect test (which kills 5556). The action runs
+      # each `script` line in its own shell, hence the script file.
+      - name: Run E2E tests on two AVDs
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64
           target: default
-          script: ./gradlew :orbit-runner:e2eTest
+          ram-size: 2048M
+          script: bash .github/scripts/e2e-two-avds.sh
 
-      - name: Upload orbit-report
+      - name: Upload orbit-reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: orbit-report-e2e
-          path: orbit-runner/build/e2e-output/orbit-report/
+          # e2e-output (FANOUT), -distribute, -multidevice, -disconnect
+          path: |
+            orbit-runner/build/e2e-output*/orbit-report/
+            ${{ runner.temp }}/emulator-5556.log
           retention-days: 14

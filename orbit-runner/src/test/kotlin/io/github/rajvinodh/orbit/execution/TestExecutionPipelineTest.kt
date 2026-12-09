@@ -94,6 +94,32 @@ class TestExecutionPipelineTest {
   }
 
   @Test
+  fun `postActions still run with failed=true when runner throws`() {
+    every { runner.run(any<Collection<ITestRunListener>>()) } throws
+      RuntimeException("device offline")
+
+    assertThatThrownBy { pipeline().execute(device, ctx, runner, emptyList(), outcome) }
+      .hasMessageContaining("device offline")
+
+    // e.g. VideoRecorder.after() must run so scrcpy is stopped and the partial video is kept
+    verify(exactly = 1) { post.after(device, any(), true) }
+  }
+
+  @Test
+  fun `postActions still run when a later preAction throws`() {
+    val failingPre = mockk<PreTestAction>()
+    every { failingPre.before(any(), any()) } throws DeviceDisconnectedException("emu-1")
+    val p = TestExecutionPipeline(listOf(pre, failingPre), listOf(post), RetryPolicy.NONE)
+
+    assertThatThrownBy { p.execute(device, ctx, runner, emptyList(), outcome) }
+      .isInstanceOf(DeviceDisconnectedException::class.java)
+
+    // `pre` (e.g. VideoRecorder) already started a recording — it must be cleaned up
+    verify(exactly = 1) { post.after(device, any(), true) }
+    verify(exactly = 0) { runner.run(any<Collection<ITestRunListener>>()) }
+  }
+
+  @Test
   fun `RetryPolicy NONE results in single execution`() {
     pipeline(RetryPolicy.NONE).execute(device, ctx, runner, emptyList(), outcome)
     verify(exactly = 1) { runner.run(any<Collection<ITestRunListener>>()) }

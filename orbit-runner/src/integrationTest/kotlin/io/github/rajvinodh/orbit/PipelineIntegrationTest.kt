@@ -13,6 +13,7 @@ import io.github.rajvinodh.orbit.domain.*
 import io.github.rajvinodh.orbit.orchestration.MultiDeviceOrchestrator
 import io.mockk.*
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
@@ -48,6 +49,8 @@ class PipelineIntegrationTest {
     every { device2.serialNumber } returns serial2
     every { device1.state } returns IDevice.DeviceState.ONLINE
     every { device2.state } returns IDevice.DeviceState.ONLINE
+    every { device1.isOnline } returns true
+    every { device2.isOnline } returns true
     every { adb.devices } returns arrayOf(device1, device2)
     every { provisioner.provision(any(), any()) } returns ProvisionResult.SUCCESS
 
@@ -166,6 +169,89 @@ class PipelineIntegrationTest {
     val summary = run(serial1)
 
     assertThat(summary.results[serial1]!!.status).isEqualTo(DeviceStatus.DISCONNECTED)
+  }
+
+  @Test
+  fun `disconnect reported via testRunFailed (no exception) is detected from device state`() {
+    stubDiscovery(testA, testB)
+
+    // Real ddmlib behaviour: when the device drops, run() usually does NOT throw — it reports
+    // testRunFailed to the listeners. The only reliable signal is the device's ADB state.
+    val offline = AtomicBoolean(false)
+    every { device1.state } answers
+      {
+        if (offline.get()) IDevice.DeviceState.OFFLINE else IDevice.DeviceState.ONLINE
+      }
+    every { device1.isOnline } answers { !offline.get() }
+    every { adb.devices } answers
+      {
+        if (offline.get()) arrayOf(device2) else arrayOf(device1, device2)
+      }
+
+    every {
+      anyConstructed<RemoteAndroidTestRunner>().run(any<Collection<ITestRunListener>>())
+    } answers
+      {
+        val listeners = firstArg<Collection<ITestRunListener>>()
+        val id = TestIdentifier("com.example.Test", "t")
+        listeners.forEach { it.testRunStarted("run", 1) }
+        listeners.forEach { it.testStarted(id) }
+        offline.set(true)
+        listeners.forEach {
+          it.testRunFailed("Failed to receive adb shell test output within 30000 ms")
+        }
+        listeners.forEach { it.testRunEnded(0, emptyMap()) }
+      }
+
+    val summary = run(serial1)
+
+    val deviceResult = summary.results[serial1]!!
+    assertThat(deviceResult.status).isEqualTo(DeviceStatus.DISCONNECTED)
+    val inFlight = deviceResult.testResults[testA]!!
+    assertThat(inFlight.status).isEqualTo(TestStatus.FAIL)
+    assertThat(inFlight.exception).containsIgnoringCase("disconnected")
+    // the worker must stop — testB is never attempted on the dead device
+    verify(exactly = 1) {
+      anyConstructed<RemoteAndroidTestRunner>().run(any<Collection<ITestRunListener>>())
+    }
+  }
+
+  @Test
+  fun `distribute — in-flight test on disconnected device is FAIL, rest run on healthy device`() {
+    stubDiscovery(testA, testB, testC)
+
+    // Whichever device makes the first run() call goes offline; every later call passes.
+    val calls = AtomicInteger(0)
+    every {
+      anyConstructed<RemoteAndroidTestRunner>().run(any<Collection<ITestRunListener>>())
+    } answers
+      {
+        if (calls.incrementAndGet() == 1) throw RuntimeException("device offline")
+        val listeners = firstArg<Collection<ITestRunListener>>()
+        val id = TestIdentifier("com.example.Test", "t")
+        listeners.forEach { it.testRunStarted("run", 1) }
+        listeners.forEach { it.testStarted(id) }
+        listeners.forEach { it.testEnded(id, emptyMap()) }
+        listeners.forEach { it.testRunEnded(100, emptyMap()) }
+      }
+
+    val summary =
+      run(config(serial1, serial2).toBuilder().executionMode(ExecutionMode.DISTRIBUTE).build())
+
+    // Every test accounted for exactly once — nothing lost, nothing duplicated
+    val allTests = summary.results.values.flatMap { it.testResults.keys }
+    assertThat(allTests).containsExactlyInAnyOrder(testA, testB, testC)
+    assertThat(summary.missedTests).isEmpty()
+
+    val disconnected = summary.results.values.filter { it.status == DeviceStatus.DISCONNECTED }
+    assertThat(disconnected).hasSize(1)
+    val inFlight = disconnected.single().testResults.values.single()
+    assertThat(inFlight.status).isEqualTo(TestStatus.FAIL)
+    assertThat(inFlight.exception).containsIgnoringCase("disconnected")
+
+    val healthy = summary.results.values.single { it.status != DeviceStatus.DISCONNECTED }
+    assertThat(healthy.testResults.values.map { it.status }).containsOnly(TestStatus.PASS)
+    assertThat(healthy.testResults).hasSize(2)
   }
 
   // ── helpers ────────────────────────────────────────────────────────────

@@ -1,9 +1,12 @@
 package io.github.rajvinodh.orbit.orchestration
 
 import com.android.ddmlib.IDevice
+import io.github.rajvinodh.orbit.domain.DeviceStatus
 import io.github.rajvinodh.orbit.domain.DiscoveryResult
 import io.github.rajvinodh.orbit.domain.TestCase
 import io.github.rajvinodh.orbit.domain.TestMetadata
+import io.github.rajvinodh.orbit.domain.TestStatus
+import io.github.rajvinodh.orbit.listener.MulticastTestRunListener
 import io.mockk.*
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
@@ -62,6 +65,25 @@ class DeviceWorkerTest {
   }
 
   @Test
+  fun `distribute disconnect records in-flight test as FAIL due to device disconnection`() {
+    val realSession = DeviceSession("emu-1", MulticastTestRunListener(emptyList()), null)
+    every { orchestrator.startSession(device) } returns realSession
+    every { orchestrator.execute(device, t1, any(), realSession) } throws
+      DeviceDisconnectedException("emu-1")
+    val queue = LinkedBlockingQueue(listOf(t1, t2))
+
+    worker(queue, CountDownLatch(1)).run()
+
+    val inFlight = realSession.testResults[t1]
+    assertThat(inFlight).describedAs("in-flight test must not be lost").isNotNull
+    assertThat(inFlight!!.status).isEqualTo(TestStatus.FAIL)
+    assertThat(inFlight.exception).containsIgnoringCase("disconnected")
+    // t2 was never started on this device — it stays in the shared queue for other workers
+    assertThat(realSession.testResults).doesNotContainKey(t2)
+    assertThat(queue).containsExactly(t2)
+  }
+
+  @Test
   fun `remaining tests stay in queue after disconnect in distribute mode`() {
     val queue = LinkedBlockingQueue(listOf(t1, t2))
     every { orchestrator.execute(device, t1, any(), session) } throws
@@ -71,17 +93,24 @@ class DeviceWorkerTest {
   }
 
   @Test
-  fun `fanout disconnect drains queue and marks all pending tests as IGNORED`() {
+  fun `fanout disconnect marks in-flight test FAIL and drains pending tests as IGNORED`() {
+    val realSession = DeviceSession("emu-1", MulticastTestRunListener(emptyList()), null)
+    every { orchestrator.startSession(device) } returns realSession
     val queue = LinkedBlockingQueue(listOf(t1, t2))
-    every { orchestrator.execute(device, t1, any(), session) } throws
+    every { orchestrator.execute(device, t1, any(), realSession) } throws
       DeviceDisconnectedException("emu-1")
     val latch = CountDownLatch(1)
     worker(queue, latch, drainQueueOnDisconnect = true).run()
 
-    verify { session.markDisconnected() }
-    // t1 (the in-flight test) and t2 (remaining in queue) both become IGNORED
-    verify { session.addIgnoredTest(t1, any()) }
-    verify { session.addIgnoredTest(t2, any()) }
+    // t1 was running when the device dropped → FAIL due to disconnection
+    val inFlight = realSession.testResults[t1]!!
+    assertThat(inFlight.status).isEqualTo(TestStatus.FAIL)
+    assertThat(inFlight.exception).containsIgnoringCase("disconnected")
+    // t2 never started → IGNORED
+    val pending = realSession.testResults[t2]!!
+    assertThat(pending.status).isEqualTo(TestStatus.IGNORED)
+    assertThat(pending.ignoredReason).containsIgnoringCase("disconnected")
+    assertThat(realSession.build().status).isEqualTo(DeviceStatus.DISCONNECTED)
     assertThat(queue).isEmpty()
     assertThat(latch.count).isEqualTo(0)
   }

@@ -12,6 +12,9 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class DeviceWorker implements Runnable {
 
+  static final String IN_FLIGHT_REASON = "Device disconnected during test execution";
+  static final String NOT_STARTED_REASON = "Device disconnected during test run";
+
   private final IDevice device;
   private final BlockingQueue<TestCase> queue;
   private final DeviceOrchestrator orchestrator;
@@ -55,14 +58,22 @@ public class DeviceWorker implements Runnable {
               orchestrator.execute(device, test, discovery.getMetadata().get(test), session);
           logCompletion(test, result);
         } catch (DeviceDisconnectedException e) {
+          log.error(
+              "Device {} disconnected while running {}",
+              device.getSerialNumber(),
+              test.displayName());
           session.markDisconnected();
+          // The in-flight test is never lost or silently re-run: it FAILs with the reason.
+          session.addDisconnectedTest(test, IN_FLIGHT_REASON + describeCause(e));
+          logCompletion(test, null);
           if (drainQueueOnDisconnect) {
-            session.addIgnoredTest(test, "Device disconnected during test run");
+            // FANOUT: this device's own queue — nothing else will run these.
             TestCase remaining;
             while ((remaining = queue.poll()) != null) {
-              session.addIgnoredTest(remaining, "Device disconnected during test run");
+              session.addIgnoredTest(remaining, NOT_STARTED_REASON);
             }
           }
+          // DISTRIBUTE: tests not yet started stay in the shared queue for other workers.
           return;
         } catch (Exception e) {
           log.error(
@@ -78,6 +89,11 @@ public class DeviceWorker implements Runnable {
       orchestrator.endSession(device, session);
       doneLatch.countDown();
     }
+  }
+
+  private static String describeCause(DeviceDisconnectedException e) {
+    Throwable cause = e.getCause();
+    return cause != null && cause.getMessage() != null ? ": " + cause.getMessage() : "";
   }
 
   private void logCompletion(TestCase test, TestResult result) {

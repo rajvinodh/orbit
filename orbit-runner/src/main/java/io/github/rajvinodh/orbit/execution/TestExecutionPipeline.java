@@ -35,13 +35,20 @@ public class TestExecutionPipeline {
     do {
       ctx = ctx.withAttemptNumber(attempt);
 
-      for (PreTestAction action : preActions) {
-        action.before(device, ctx);
+      boolean failed;
+      try {
+        for (PreTestAction action : preActions) {
+          action.before(device, ctx);
+        }
+        runner.run(listeners);
+        failed = outcomeProvider.didRecentTestFail();
+      } catch (Exception e) {
+        // Post-actions own cleanup (e.g. stopping scrcpy) — they must run even when a pre-action
+        // or the runner blew up, typically because the device dropped mid-test.
+        runPostActionsAfterFailure(device, ctx, e);
+        throw e;
       }
 
-      runner.run(listeners);
-
-      boolean failed = outcomeProvider.didRecentTestFail();
       for (PostTestAction action : postActions) {
         action.after(device, ctx, failed);
       }
@@ -49,5 +56,17 @@ public class TestExecutionPipeline {
       result = outcomeProvider.getLastResult();
       attempt++;
     } while (retryPolicy.shouldRetry(ctx, result));
+  }
+
+  /** Runs every post-action with failed=true; their errors are attached to {@code primary}. */
+  private void runPostActionsAfterFailure(
+      IDevice device, TestExecutionContext ctx, Exception primary) {
+    for (PostTestAction action : postActions) {
+      try {
+        action.after(device, ctx, true);
+      } catch (Exception cleanupError) {
+        primary.addSuppressed(cleanupError);
+      }
+    }
   }
 }

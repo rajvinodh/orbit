@@ -106,7 +106,17 @@ cd ..
 - Always re-runs (`outputs.upToDateWhen { false }`) since results depend on live device state.
 - Test-run output goes to `orbit-runner/build/e2e-output/` (including `orbit-report/`), path exposed to the test via the `orbit.e2e.outputDir` system property.
 - `testLogging` is set to stream stdout live, so `--info`/`-i` isn't needed to watch progress.
-- Mirrors `.github/workflows/e2e.yml`, which additionally installs frontend deps (`npm ci` in `orbit-report/`) and enables KVM before invoking `android-emulator-runner`.
+- Uses every connected device. With two or more, `MultiDeviceE2ETest` runs too; with one, it is skipped.
+- CI (`.github/workflows/e2e.yml`) installs frontend deps and scrcpy, enables KVM, and then runs
+  `.github/scripts/e2e-two-avds.sh` inside `android-emulator-runner`. The script boots a second AVD
+  (`emulator-5556`), runs the suite on both AVDs, and then runs the destructive disconnect test against 5556.
+
+```bash
+# Disconnect E2E: kills an emulator mid-test. Opt-in; run it on its own.
+ORBIT_E2E_DISCONNECT=1 ./gradlew :orbit-runner:e2eTest --tests DisconnectE2ETest
+# pick the emulator to kill (default: first online emulator)
+ORBIT_E2E_DISCONNECT=1 ORBIT_E2E_DISCONNECT_SERIAL=emulator-5556 ./gradlew :orbit-runner:e2eTest --tests DisconnectE2ETest
+```
 
 ---
 
@@ -190,7 +200,7 @@ npm ci                     # (in orbit-report/)
 ```bash
 npm ci                     # (in orbit-report/)
 ./gradlew :composeApp:assembleDebug :composeApp:assembleDebugAndroidTest   # (in test-app/)
-./gradlew :orbit-runner:e2eTest                                            # on a spun-up AVD (API 30, x86_64)
+bash .github/scripts/e2e-two-avds.sh                                       # 2 AVDs (API 30, x86_64): suite + disconnect test
 ```
 
 Neither workflow currently runs `spotlessCheck`.

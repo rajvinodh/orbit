@@ -86,6 +86,19 @@ public class DeviceSession {
             .build());
   }
 
+  /** Records a test that was executing when the device dropped: FAIL, with the reason. */
+  public void addDisconnectedTest(TestCase test, String reason) {
+    testResults.put(
+        test,
+        TestResult.builder()
+            .testCase(test)
+            .status(TestStatus.FAIL)
+            .exception(reason)
+            .startedAt(System.currentTimeMillis())
+            .durationMs(0)
+            .build());
+  }
+
   public void addException(String message) {
     exceptions.add(message);
   }

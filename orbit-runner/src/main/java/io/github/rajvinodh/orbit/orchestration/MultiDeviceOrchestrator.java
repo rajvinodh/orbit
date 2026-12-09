@@ -4,6 +4,7 @@ import com.android.ddmlib.AndroidDebugBridge;
 import com.android.ddmlib.IDevice;
 import io.github.rajvinodh.orbit.collection.CoverageMerger;
 import io.github.rajvinodh.orbit.config.RunConfig;
+import io.github.rajvinodh.orbit.device.DeviceConnectionChecker;
 import io.github.rajvinodh.orbit.device.DeviceProvisioner;
 import io.github.rajvinodh.orbit.device.ProvisionResult;
 import io.github.rajvinodh.orbit.discovery.TestDiscovery;
@@ -55,6 +56,7 @@ public class MultiDeviceOrchestrator {
 
   private final RunConfig config;
   private final DeviceProvisioner provisioner;
+  private final DeviceConnectionChecker connectionChecker = new DeviceConnectionChecker();
   private final ExecutorService executor;
 
   public MultiDeviceOrchestrator(RunConfig config, DeviceProvisioner provisioner) {
@@ -286,7 +288,11 @@ public class MultiDeviceOrchestrator {
               ProvisionResult pr = provisioner.provision(device, config);
               if (pr == ProvisionResult.SUCCESS) {
                 DeviceOrchestrator orchestrator =
-                    new DeviceOrchestrator(config, buildPipeline(serial), device);
+                    new DeviceOrchestrator(
+                        config,
+                        buildPipeline(serial),
+                        device,
+                        d -> d.isOnline() && connectionChecker.isAvailable(adb, serial));
                 result.put(serial, orchestrator);
                 log.info("Provisioned {}", serial);
               } else {

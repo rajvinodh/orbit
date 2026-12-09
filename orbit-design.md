@@ -746,7 +746,9 @@ public class DeviceWorker implements Runnable {
                     orchestrator.execute(device, test, discovery.getMetadata().get(test), session);
                 } catch (DeviceDisconnectedException e) {
                     session.markDisconnected();
-                    return;   // worker exits — remaining tests stay in queue for other workers
+                    session.addDisconnectedTest(test, "Device disconnected during test execution…"); // FAIL
+                    if (drainQueueOnDisconnect) { /* FANOUT: remaining → IGNORED */ }
+                    return;   // DISTRIBUTE: remaining tests stay in queue for other workers
                 } catch (Exception e) {
                     session.getResultBuilder().exception(e);
                     // continue to next test (non-disconnect exceptions don't stop the worker)
@@ -821,8 +823,17 @@ public class MultiDeviceOrchestrator {
 |---|---|
 | Disconnect during Phase 1 (discovery) | Try next serial. All fail → abort entire run. |
 | Disconnect during Phase 2 (provisioning) | `DeviceResult.status = DISCONNECTED`. Not added to worker pool. Other devices continue. |
-| Disconnect mid-test (Phase 3) DISTRIBUTE | Worker catches `DeviceDisconnectedException`. Session marked `DISCONNECTED`. Remaining tests stay in shared queue for other workers. Tests left after all workers exit are injected into first device result as `IGNORED` with reason. |
-| Disconnect mid-test (Phase 3) FANOUT | Worker drains its own per-device queue: in-flight test + all remaining tests added to session as `IGNORED` with reason `"Device disconnected during test run"`. |
+| Disconnect mid-test (Phase 3) DISTRIBUTE | Worker catches `DeviceDisconnectedException`. Session marked `DISCONNECTED`. In-flight test recorded as `FAIL` (exception `"Device disconnected during test execution: <cause>"`) — never re-queued, never lost. Remaining tests stay in shared queue for other workers. Tests left after all workers exit are injected into first device result as `IGNORED` with reason. |
+| Disconnect mid-test (Phase 3) FANOUT | In-flight test recorded as `FAIL` (same reason). Worker drains its own per-device queue: tests that never started → `IGNORED` with reason `"Device disconnected during test run"`. |
+
+**Disconnect detection (Phase 3)** — `DeviceOrchestrator.execute` raises `DeviceDisconnectedException` when:
+1. the pipeline throws and the message is unambiguous adb text (`device offline`, `device not found`, `Connection refused`), or
+2. the pipeline throws **or** the instrumentation reports `testRunFailed`, and the device is no longer connected (`IDevice.isOnline()` && present in `adb.getDevices()`), polled for up to 2s since ADB lags.
+ddmlib usually reports a dropped device as `testRunFailed` rather than throwing, so (2) is the main path. Exception class names (e.g. `*Timeout*`) are **not** treated as disconnects — a slow test on a live device is an ordinary failure.
+
+**Cleanup invariant** — `TestExecutionPipeline` always runs every post-action (with `failed=true`) when a pre-action or the runner throws; post-action errors are attached as suppressed to the original exception. This is what stops scrcpy and keeps the partial video when a device dies mid-test.
+
+**VideoRecorder failure modes** — scrcpy can't be launched → warn, test runs without video. scrcpy exits before "Recording started" → device offline ⇒ `DeviceDisconnectedException`; device online ⇒ warn, test runs without video (no 15s wait).
 | Disconnect during Phase 4 (collect) | `DeviceResult` built with partial artifacts. Exception logged. `status` remains `DISCONNECTED`. |
 
 ### ExecutionMode — DISTRIBUTE vs FANOUT
@@ -832,7 +843,7 @@ public class MultiDeviceOrchestrator {
 | Queue | One shared `LinkedBlockingQueue` | Per-device `LinkedBlockingQueue(testsToRun)` |
 | Each test runs | On one device (whoever polls first) | On every provisioned device |
 | globalTotal | N | N × D |
-| On disconnect | Remaining tests stay in shared queue | Worker drains own queue → IGNORED with reason |
+| On disconnect | In-flight → FAIL; remaining stay in shared queue | In-flight → FAIL; worker drains own queue → IGNORED with reason |
 | Queue-drained after all workers exit | Injected into first device as IGNORED | N/A — per-device drain handles it |
 | Report summary total | N unique tests | N unique tests (aggregated) |
 | Report `tests` array | `null` | Present — one entry per unique test with `aggregatedStatus` + `deviceStatuses` |

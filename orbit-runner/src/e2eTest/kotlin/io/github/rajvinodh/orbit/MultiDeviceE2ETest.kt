@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test
  * [E2ETest] and [DistributeE2ETest] only ever see a single device, so they can't catch bugs in the
  * shared-queue work-stealing path — this class is the first one that actually does.
  *
- * NOT run in CI yet (needs a second AVD wired into e2e.yml) — run locally first:
+ * Runs in CI against two AVDs (.github/scripts/e2e-two-avds.sh). Locally:
  * 1. Start two emulators/devices so `adb devices` lists 2+ lines ending in "device".
  * 2. cd test-app && ./gradlew :composeApp:assembleDebug :composeApp:assembleDebugAndroidTest
  * 3. cd .. && ./gradlew :orbit-runner:e2eTest --tests MultiDeviceE2ETest

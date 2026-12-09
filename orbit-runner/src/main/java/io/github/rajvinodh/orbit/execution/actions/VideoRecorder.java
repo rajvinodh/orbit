@@ -3,6 +3,7 @@ package io.github.rajvinodh.orbit.execution.actions;
 import com.android.ddmlib.IDevice;
 import io.github.rajvinodh.orbit.domain.TestCase;
 import io.github.rajvinodh.orbit.execution.TestExecutionContext;
+import io.github.rajvinodh.orbit.orchestration.DeviceDisconnectedException;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
@@ -11,6 +12,9 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.annotation.Nullable;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 
@@ -18,6 +22,9 @@ import org.apache.commons.io.FileUtils;
 public class VideoRecorder implements PreTestAction, PostTestAction {
 
   private record ActiveRecording(Process process, File outputFile, CountDownLatch complete) {}
+
+  private record StartupWatch(
+      boolean exitedBeforeStart, @Nullable String lastLine, CountDownLatch complete) {}
 
   private final File outputDir;
   private final ConcurrentHashMap<String, ActiveRecording> active = new ConcurrentHashMap<>();
@@ -30,9 +37,33 @@ public class VideoRecorder implements PreTestAction, PostTestAction {
   public void before(IDevice device, TestExecutionContext ctx) throws Exception {
     outputDir.mkdirs();
     File outputFile = new File(outputDir, buildFilename(ctx.getTestCase()));
-    Process process = startProcess(ctx.getDeviceSerial(), outputFile);
-    CountDownLatch complete = drainAndWaitForStart(process);
-    active.put(ctx.getDeviceSerial(), new ActiveRecording(process, outputFile, complete));
+    Process process;
+    try {
+      process = startProcess(ctx.getDeviceSerial(), outputFile);
+    } catch (IOException e) {
+      // scrcpy missing / not executable — recording is best-effort, the test still runs.
+      log.warn(
+          "Could not start scrcpy for {} — running {} without video: {}",
+          ctx.getDeviceSerial(),
+          ctx.getTestCase().displayName(),
+          e.getMessage());
+      return;
+    }
+
+    StartupWatch watch = drainAndWaitForStart(process);
+    if (watch.exitedBeforeStart()) {
+      process.destroyForcibly();
+      if (!device.isOnline()) {
+        throw new DeviceDisconnectedException(ctx.getDeviceSerial());
+      }
+      log.warn(
+          "scrcpy exited before recording started on {} — running {} without video: {}",
+          ctx.getDeviceSerial(),
+          ctx.getTestCase().displayName(),
+          watch.lastLine());
+      return;
+    }
+    active.put(ctx.getDeviceSerial(), new ActiveRecording(process, outputFile, watch.complete()));
     log.debug(
         "scrcpy recording started for {} → {}",
         ctx.getTestCase().displayName(),
@@ -94,9 +125,12 @@ public class VideoRecorder implements PreTestAction, PostTestAction {
   // redirectErrorStream(true) merges stderr into stdout so one reader covers both.
   // [FFmpeg] codec-init warning fires before "Recording started", so it acts as the
   // primary start signal. The same thread watches for "Recording complete" so after()
-  // knows the moov atom is written before cleaning up the process.
-  private CountDownLatch drainAndWaitForStart(Process process) throws InterruptedException {
-    CountDownLatch started = new CountDownLatch(1);
+  // knows the moov atom is written before cleaning up the process. EOF before a start
+  // signal means scrcpy died (no device, bad flags, ...) — don't sit out the timeout.
+  private StartupWatch drainAndWaitForStart(Process process) throws InterruptedException {
+    CountDownLatch settled = new CountDownLatch(1);
+    AtomicBoolean started = new AtomicBoolean(false);
+    AtomicReference<String> lastLine = new AtomicReference<>();
     CountDownLatch complete = new CountDownLatch(1);
 
     Thread reader =
@@ -107,14 +141,18 @@ public class VideoRecorder implements PreTestAction, PostTestAction {
                 String line;
                 while ((line = br.readLine()) != null) {
                   log.debug("scrcpy: {}", line);
+                  lastLine.set(line);
                   if (line.contains("Recording started") || line.contains("[FFmpeg]")) {
-                    started.countDown();
+                    started.set(true);
+                    settled.countDown();
                   }
                   if (line.contains("Recording complete")) {
                     complete.countDown();
                   }
                 }
               } catch (IOException ignored) {
+              } finally {
+                settled.countDown(); // stream closed → process is gone
               }
             },
             "scrcpy-stdout");
@@ -122,10 +160,11 @@ public class VideoRecorder implements PreTestAction, PostTestAction {
     reader.setDaemon(true);
     reader.start();
 
-    if (!started.await(15, TimeUnit.SECONDS)) {
+    if (!settled.await(15, TimeUnit.SECONDS)) {
       log.warn("Timed out waiting for scrcpy recording to start");
+      return new StartupWatch(false, lastLine.get(), complete);
     }
-    return complete;
+    return new StartupWatch(!started.get(), lastLine.get(), complete);
   }
 
   static String buildFilename(TestCase test) {
