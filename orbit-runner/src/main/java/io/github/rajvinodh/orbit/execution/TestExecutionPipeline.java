@@ -7,6 +7,7 @@ import io.github.rajvinodh.orbit.domain.TestResult;
 import io.github.rajvinodh.orbit.execution.actions.PostTestAction;
 import io.github.rajvinodh.orbit.execution.actions.PreTestAction;
 import io.github.rajvinodh.orbit.listener.RecentTestOutcomeProvider;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
@@ -23,13 +24,20 @@ public class TestExecutionPipeline {
     this.retryPolicy = retryPolicy;
   }
 
-  public void execute(
+  /**
+   * Runs the test, retrying per the {@link RetryPolicy}.
+   *
+   * @return one result per attempt, oldest first; the last one is the final outcome. Empty if the
+   *     instrumentation never reported a result.
+   */
+  public List<TestResult> execute(
       IDevice device,
       TestExecutionContext ctx,
       RemoteAndroidTestRunner runner,
       Collection<ITestRunListener> listeners,
       RecentTestOutcomeProvider outcomeProvider)
       throws Exception {
+    List<TestResult> attempts = new ArrayList<>();
     int attempt = 0;
     TestResult result;
     do {
@@ -53,9 +61,13 @@ public class TestExecutionPipeline {
         action.after(device, ctx, failed);
       }
 
-      result = outcomeProvider.getLastResult();
+      TestResult latest = outcomeProvider.getLastResult();
+      // A run that never reported testEnded leaves the previous attempt's result in place.
+      result = attempts.isEmpty() || latest != attempts.get(attempts.size() - 1) ? latest : null;
+      if (result != null) attempts.add(result);
       attempt++;
     } while (retryPolicy.shouldRetry(ctx, result));
+    return attempts;
   }
 
   /** Runs every post-action with failed=true; their errors are attached to {@code primary}. */

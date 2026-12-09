@@ -329,7 +329,7 @@ public class MultiDeviceOrchestrator {
           new CoveragePuller(new File(config.getOutput(), "coverage"), config.getAppPackage()));
     }
 
-    return new TestExecutionPipeline(pre, post, config.getRetryPolicy());
+    return new TestExecutionPipeline(pre, post, config.effectiveRetryPolicy());
   }
 
   // ── helpers ───────────────────────────────────────────────────────────

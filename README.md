@@ -114,6 +114,7 @@ Exit code: `0` all tests passed, `1` some tests failed, anything else is an erro
 | `-e KEY VALUE` | | Instrumentation argument. Can be repeated |
 | `--external-ids` | | Run only tests with these `@ExternalId`s: `C1,C2` or `@ids.txt` |
 | `--execution-mode` | `DISTRIBUTE` | `DISTRIBUTE` (split tests across devices) or `FANOUT` (every test on every device) |
+| `--retries` | `0` | Re-run a failed test up to N more times on the same device. A test that passes on a retry counts as passed and is marked **flaky** |
 | `--grant-all` | off | Grant all runtime permissions when installing |
 | `--clear-app-data` | off | Run `pm clear` before every test |
 | `--coverage` | off | Collect coverage from each device and merge it into `coverage/merged-coverage.ec` |
@@ -178,6 +179,7 @@ Keep your team's fixed settings in `app/orbit.gradle`:
 ```groovy
 orbit {
     executionMode = "DISTRIBUTE"         // or "FANOUT"
+    retries = 1                          // re-run a failed test once; pass on retry = flaky
     grantAll = true
     trackLogcat = true
     logcatLevel = "I"
@@ -237,6 +239,7 @@ The `-P` value wins, except for `instrumentationArgs`: the `-P` pairs are **adde
 | `instrumentationArgs` | map | `k=v,k2=v2` |
 | `externalIds` | string | `C1,C2` or `@path/ids.txt` |
 | `executionMode` | string | `DISTRIBUTE` / `FANOUT` |
+| `retries` | int | Extra runs for a failed test. Default `0` |
 | `grantAll`, `clearAppData`, `coverage` | boolean | |
 | `trackLogcat`, `recordVideo`, `trackNetworkLogs` | boolean | |
 | `logcatLevel` | string | `V` `D` `I` `W` `E` |
@@ -250,6 +253,20 @@ The `-P` value wins, except for `instrumentationArgs`: the `-P` pairs are **adde
 | `workerMaxHeap` | string | Heap size for the runner's JVM. Default `1g`. Only in `orbit { }` |
 
 ---
+
+### Retries and flaky tests
+
+With `--retries N` (`retries = N` in Gradle), a test that FAILs is run again on the same device, up to
+N more times. Assumption failures and ignored tests are never retried.
+
+- **Passes on a retry**: counted as passed and marked **FLAKY** in the report. The earlier failures
+  stay visible under "Previous attempts", and as faded bars on the timeline.
+- **Fails every time**: counted once as failed, with every attempt's stack trace kept.
+- **JUnit XML**: Surefire's rerun format. A flaky test is a passing `<testcase>` with
+  `<flakyFailure>` entries. A test that never passed has its `<failure>` plus a `<rerunFailure>`
+  for each earlier attempt. Jenkins and GitLab show these as flaky.
+- If the device disconnects during a retry, the test is recorded as FAIL due to disconnection,
+  like any other interrupted test.
 
 ## License
 

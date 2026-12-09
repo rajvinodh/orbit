@@ -56,6 +56,7 @@ orbit {
     trackLogcat = true
     logcatLevel = "I"
     executionMode = "DISTRIBUTE"        // or "FANOUT": every test on every device
+    retries = 1                         // re-run a failed test once; pass on retry = flaky
     instrumentationArgs = [listener: "com.myapp.AnnotationsTestPrinter"]
     ignoreFailures = false
 
@@ -104,6 +105,7 @@ on top of the fixed ones.
 | `instrumentationArgs` | map | `-Porbit.instrumentationArgs=k=v,k2=v2` |
 | `externalIds` | string | comma-separated, or `@/path/ids.txt` |
 | `executionMode` | string | `DISTRIBUTE` (default) / `FANOUT` |
+| `retries` | int | Re-run a failed test up to N more times. Default `0` |
 | `grantAll`, `clearAppData`, `coverage` | boolean | |
 | `trackLogcat`, `recordVideo`, `trackNetworkLogs` | boolean | |
 | `logcatLevel` | string | `V` `D` `I` `W` `E` |

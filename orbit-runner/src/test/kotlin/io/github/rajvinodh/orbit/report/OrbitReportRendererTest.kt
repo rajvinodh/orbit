@@ -225,6 +225,92 @@ class OrbitReportRendererTest {
     assertThat(test["ignoredReason"].asString).isEqualTo("Device disconnected during test run")
   }
 
+  // ── retries / flaky ─────────────────────────────────────────────────────
+
+  private fun failedAttempt(msg: String) =
+    TestAttempt.builder()
+      .status(TestStatus.FAIL)
+      .exception(msg)
+      .startedAt(1_000L)
+      .durationMs(500L)
+      .build()
+
+  @Test
+  fun `test block has attempts, flaky flag and previous attempts`() {
+    val flaky =
+      makeTestResult("com.Foo", "flaky", TestStatus.PASS)
+        .toBuilder()
+        .previousAttempt(failedAttempt("java.lang.AssertionError: first"))
+        .build()
+    val once = makeTestResult("com.Foo", "once", TestStatus.PASS)
+    renderer.render(
+      buildSummary(devices = listOf(makeDeviceResult("emu-1", listOf(flaky, once)))),
+      outputDir,
+    )
+
+    val tests = dataJson()["devices"].asJsonArray[0].asJsonObject["tests"].asJsonArray
+    val f = tests[0].asJsonObject
+    assertThat(f["attempts"].asInt).isEqualTo(2)
+    assertThat(f["flaky"].asBoolean).isTrue()
+    val prev = f["previousAttempts"].asJsonArray[0].asJsonObject
+    assertThat(prev["status"].asString).isEqualTo("FAIL")
+    assertThat(prev["exception"].asString).isEqualTo("java.lang.AssertionError: first")
+    assertThat(prev["startedAt"].asLong).isEqualTo(1_000L)
+    assertThat(prev["durationMs"].asLong).isEqualTo(500L)
+
+    val o = tests[1].asJsonObject
+    assertThat(o["attempts"].asInt).isEqualTo(1)
+    assertThat(o["flaky"].asBoolean).isFalse()
+    assertThat(o["previousAttempts"].asJsonArray).isEmpty()
+  }
+
+  @Test
+  fun `summary counts flaky tests as passed and reports them separately`() {
+    val flaky =
+      makeTestResult("com.Foo", "flaky", TestStatus.PASS)
+        .toBuilder()
+        .previousAttempt(failedAttempt("boom"))
+        .build()
+    val failedAfterRetry =
+      makeTestResult("com.Foo", "broken", TestStatus.FAIL)
+        .toBuilder()
+        .previousAttempt(failedAttempt("boom"))
+        .build()
+    renderer.render(
+      buildSummary(devices = listOf(makeDeviceResult("emu-1", listOf(flaky, failedAfterRetry)))),
+      outputDir,
+    )
+
+    val s = dataJson()["summary"].asJsonObject
+    assertThat(s["passed"].asInt).isEqualTo(1)
+    assertThat(s["failed"].asInt).isEqualTo(1)
+    assertThat(s["flaky"].asInt).isEqualTo(1) // a test that never passed isn't flaky
+  }
+
+  @Test
+  fun `fanout marks a test flaky when it passed overall but needed a retry on some device`() {
+    val clean = makeTestResult("com.Foo", "testBar", TestStatus.PASS)
+    val retried =
+      makeTestResult("com.Foo", "testBar", TestStatus.PASS)
+        .toBuilder()
+        .previousAttempt(failedAttempt("boom"))
+        .build()
+    renderer.render(
+      buildSummary(
+        devices =
+          listOf(
+            makeDeviceResult("emu-1", listOf(clean)),
+            makeDeviceResult("emu-2", listOf(retried)),
+          ),
+        executionMode = ExecutionMode.FANOUT,
+      ),
+      outputDir,
+    )
+
+    assertThat(dataJson()["tests"].asJsonArray[0].asJsonObject["flaky"].asBoolean).isTrue()
+    assertThat(dataJson()["summary"].asJsonObject["flaky"].asInt).isEqualTo(1)
+  }
+
   // ── FANOUT aggregation ──────────────────────────────────────────────────
 
   @Test

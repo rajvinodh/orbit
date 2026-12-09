@@ -138,6 +138,33 @@ class TestExecutionPipelineTest {
   }
 
   @Test
+  fun `execute returns every attempt oldest first`() {
+    val fail = failResult()
+    val pass = passResult()
+    every { outcome.didRecentTestFail() } returnsMany listOf(true, false)
+    every { outcome.getLastResult() } returnsMany listOf(fail, pass)
+
+    val attempts =
+      pipeline(RetryPolicy.onFailure(2)).execute(device, ctx, runner, emptyList(), outcome)
+
+    assertThat(attempts).containsExactly(fail, pass)
+  }
+
+  @Test
+  fun `an attempt that reports no new result is not counted twice`() {
+    val fail = failResult()
+    every { outcome.didRecentTestFail() } returns true
+    every { outcome.getLastResult() } returns fail // 2nd run never reached testEnded
+
+    val attempts =
+      pipeline(RetryPolicy.onFailure(3)).execute(device, ctx, runner, emptyList(), outcome)
+
+    // the stale result stops the retry loop instead of being recorded as another failure
+    assertThat(attempts).containsExactly(fail)
+    verify(exactly = 2) { runner.run(any<Collection<ITestRunListener>>()) }
+  }
+
+  @Test
   fun `attemptNumber incremented across retries`() {
     val attempts = mutableListOf<Int>()
     every { pre.before(any(), any()) } answers

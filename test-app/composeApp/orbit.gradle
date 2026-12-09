@@ -12,6 +12,7 @@ orbit {
     logcatLevel = "I"
     recordVideo = true
     executionMode = "DISTRIBUTE"
+    retries = 0                         // e.g. 1: re-run a failed test once (pass on retry = flaky)
     availabilityTimeoutMin = 30L
     ignoreFailures = false
 

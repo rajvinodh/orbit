@@ -135,10 +135,11 @@ public class OrbitRunner {
   }
 
   private void logSummary(OrbitSummary summary) {
-    int total = 0, passed = 0, failed = 0, ignored = 0;
+    int total = 0, passed = 0, failed = 0, ignored = 0, flaky = 0;
     for (DeviceResult dr : summary.getResults().values()) {
       for (TestResult tr : dr.getTestResults().values()) {
         total++;
+        if (tr.isFlaky()) flaky++;
         switch (tr.getStatus()) {
           case PASS -> passed++;
           case FAIL -> failed++;
@@ -151,7 +152,13 @@ public class OrbitRunner {
 
     log.info("─────────────────────────────────────────");
     log.info("  Orbit run complete: {}", summary.getTitle());
-    log.info("  Total: {}  Passed: {}  Failed: {}  Ignored: {}", total, passed, failed, ignored);
+    log.info(
+        "  Total: {}  Passed: {}  Failed: {}  Ignored: {}  Flaky: {}",
+        total,
+        passed,
+        failed,
+        ignored,
+        flaky);
     log.info("  Duration: {}s", summary.getDurationMs() / 1000);
     log.info("─────────────────────────────────────────");
   }

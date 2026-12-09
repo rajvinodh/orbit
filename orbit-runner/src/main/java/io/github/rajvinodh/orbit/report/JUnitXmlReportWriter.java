@@ -2,6 +2,7 @@ package io.github.rajvinodh.orbit.report;
 
 import io.github.rajvinodh.orbit.domain.DeviceResult;
 import io.github.rajvinodh.orbit.domain.OrbitSummary;
+import io.github.rajvinodh.orbit.domain.TestAttempt;
 import io.github.rajvinodh.orbit.domain.TestResult;
 import io.github.rajvinodh.orbit.domain.TestStatus;
 import java.io.File;
@@ -68,25 +69,52 @@ public class JUnitXmlReportWriter {
             tr.getDurationMs() / 1000.0));
 
     switch (tr.getStatus()) {
-      case PASS -> w.write("/>\n");
+      case PASS -> {
+        if (tr.getPreviousAttempts().isEmpty()) {
+          w.write("/>\n");
+        } else {
+          // Surefire's rerun format: passed on a retry → flaky, earlier failures kept for CI tools
+          w.write(">\n");
+          for (TestAttempt a : tr.getPreviousAttempts()) writeRerun("flakyFailure", a, w);
+          w.write("  </testcase>\n");
+        }
+      }
       case FAIL -> {
         w.write(">\n");
         String ex = tr.getException() != null ? tr.getException() : "";
-        String firstLine = ex.lines().findFirst().orElse("");
-        String type =
-            firstLine.contains(":")
-                ? firstLine.substring(0, firstLine.indexOf(':')).trim()
-                : "AssertionError";
         w.write(
             String.format(
                 "    <failure message=\"%s\" type=\"%s\">%s</failure>\n",
-                esc(firstLine), esc(type), esc(ex)));
+                esc(firstLine(ex)), esc(failureType(ex)), esc(ex)));
+        for (TestAttempt a : tr.getPreviousAttempts()) writeRerun("rerunFailure", a, w);
         w.write("  </testcase>\n");
       }
       case IGNORED -> w.write(">\n    <skipped/>\n  </testcase>\n");
       case ASSUMPTION_FAILURE ->
           w.write(">\n    <skipped message=\"Assumption failed\"/>\n  </testcase>\n");
     }
+  }
+
+  private static void writeRerun(String element, TestAttempt a, Writer w) throws IOException {
+    String ex = a.getException() != null ? a.getException() : "";
+    w.write(
+        String.format(
+            "    <%s message=\"%s\" type=\"%s\" time=\"%.3f\"><stackTrace>%s</stackTrace></%s>\n",
+            element,
+            esc(firstLine(ex)),
+            esc(failureType(ex)),
+            a.getDurationMs() / 1000.0,
+            esc(ex),
+            element));
+  }
+
+  private static String firstLine(String ex) {
+    return ex.lines().findFirst().orElse("");
+  }
+
+  private static String failureType(String ex) {
+    String first = firstLine(ex);
+    return first.contains(":") ? first.substring(0, first.indexOf(':')).trim() : "AssertionError";
   }
 
   private static String sanitize(String serial) {

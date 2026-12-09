@@ -5,6 +5,7 @@ import com.android.ddmlib.IDevice
 import com.android.ddmlib.testrunner.ITestRunListener
 import com.android.ddmlib.testrunner.RemoteAndroidTestRunner
 import com.android.ddmlib.testrunner.TestIdentifier
+import com.google.gson.JsonParser
 import io.github.rajvinodh.orbit.config.RunConfig
 import io.github.rajvinodh.orbit.device.DeviceProvisioner
 import io.github.rajvinodh.orbit.device.ProvisionResult
@@ -252,6 +253,75 @@ class PipelineIntegrationTest {
     val healthy = summary.results.values.single { it.status != DeviceStatus.DISCONNECTED }
     assertThat(healthy.testResults.values.map { it.status }).containsOnly(TestStatus.PASS)
     assertThat(healthy.testResults).hasSize(2)
+  }
+
+  // ── retries ────────────────────────────────────────────────────────────
+
+  /** Each run() call reports the next outcome from [failures]: true = FAIL, false = PASS. */
+  private fun runnerOutcomes(vararg failures: Boolean): AtomicInteger {
+    val calls = AtomicInteger(0)
+    every {
+      anyConstructed<RemoteAndroidTestRunner>().run(any<Collection<ITestRunListener>>())
+    } answers
+      {
+        val fail = failures.getOrElse(calls.getAndIncrement()) { false }
+        val listeners = firstArg<Collection<ITestRunListener>>()
+        val id = TestIdentifier("com.example.Test", "t")
+        listeners.forEach { it.testRunStarted("run", 1) }
+        listeners.forEach { it.testStarted(id) }
+        if (fail) listeners.forEach { it.testFailed(id, "java.lang.AssertionError: flaked") }
+        listeners.forEach { it.testEnded(id, emptyMap()) }
+        listeners.forEach { it.testRunEnded(100, emptyMap()) }
+      }
+    return calls
+  }
+
+  @Test
+  fun `retries — test that fails then passes is PASS, flaky, with the failure kept`() {
+    stubDiscovery(testA)
+    val calls = runnerOutcomes(true, false)
+
+    val summary = run(config(serial1).toBuilder().retries(2).build())
+
+    val result = summary.results[serial1]!!.testResults[testA]!!
+    assertThat(result.status).isEqualTo(TestStatus.PASS)
+    assertThat(result.isFlaky).isTrue()
+    assertThat(result.attempts).isEqualTo(2)
+    assertThat(result.previousAttempts.single().exception).contains("flaked")
+    assertThat(calls.get()).isEqualTo(2) // stopped as soon as it passed
+
+    val s =
+      JsonParser.parseString(File(outputDir, "orbit-report/data.json").readText())
+        .asJsonObject["summary"]
+        .asJsonObject
+    assertThat(s["passed"].asInt).isEqualTo(1)
+    assertThat(s["flaky"].asInt).isEqualTo(1)
+  }
+
+  @Test
+  fun `retries — test that always fails is retried N times then FAIL`() {
+    stubDiscovery(testA)
+    val calls = runnerOutcomes(true, true, true, true)
+
+    val summary = run(config(serial1).toBuilder().retries(2).build())
+
+    val result = summary.results[serial1]!!.testResults[testA]!!
+    assertThat(result.status).isEqualTo(TestStatus.FAIL)
+    assertThat(result.isFlaky).isFalse()
+    assertThat(result.attempts).isEqualTo(3)
+    assertThat(calls.get()).isEqualTo(3)
+  }
+
+  @Test
+  fun `retries default to 0 — a failing test runs once`() {
+    stubDiscovery(testA)
+    val calls = runnerOutcomes(true, false)
+
+    val result = run(serial1).results[serial1]!!.testResults[testA]!!
+
+    assertThat(result.status).isEqualTo(TestStatus.FAIL)
+    assertThat(result.attempts).isEqualTo(1)
+    assertThat(calls.get()).isEqualTo(1)
   }
 
   // ── helpers ────────────────────────────────────────────────────────────

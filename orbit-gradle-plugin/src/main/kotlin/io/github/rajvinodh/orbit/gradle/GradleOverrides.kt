@@ -33,6 +33,8 @@ internal class GradleOverrides(project: Project) {
 
   fun long(name: String): Provider<Long> = string(name).map { it.toLong() }
 
+  fun int(name: String): Provider<Int> = string(name).map { it.toInt() }
+
   fun list(name: String): Provider<Set<String>> = string(name).map { parseList(it).toSet() }
 
   fun map(name: String): Provider<Map<String, String>> = string(name).map { parseArgs(it) }

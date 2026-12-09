@@ -134,6 +134,7 @@ class OrbitPlugin : Plugin<Project> {
         )
         externalIds.set(o.string("externalIds").orElse(ext.externalIds))
         executionMode.set(o.string("executionMode").orElse(ext.executionMode))
+        retries.set(o.int("retries").orElse(ext.retries))
         grantAll.set(o.bool("grantAll").orElse(ext.grantAll))
         clearAppData.set(o.bool("clearAppData").orElse(ext.clearAppData))
         coverage.set(o.bool("coverage").orElse(ext.coverage))

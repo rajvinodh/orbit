@@ -48,6 +48,8 @@ abstract class OrbitExtension {
   // ── Execution ──
   /** "DISTRIBUTE" (each test on one device) or "FANOUT" (all tests on every device). */
   abstract val executionMode: Property<String>
+  /** Re-run a failed test up to this many more times. 0 (default) = no retries. */
+  abstract val retries: Property<Int>
   abstract val grantAll: Property<Boolean>
   abstract val clearAppData: Property<Boolean>
   abstract val coverage: Property<Boolean>

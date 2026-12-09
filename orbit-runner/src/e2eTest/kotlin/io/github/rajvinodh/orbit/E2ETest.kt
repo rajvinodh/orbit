@@ -72,6 +72,7 @@ class E2ETest {
           .androidSdk(File(androidHome!!))
           .reportTitle("E2E — orbit test-app")
           .recordVideo(true)
+          .retries(1) // the _failure test always fails → exercises the retry path on a real device
           .appiumSettingsVersion("7.1.4")
           .trackLogcat(true)
           .codeCoverage(true)
@@ -179,6 +180,34 @@ class E2ETest {
       assertThat(screenshots).isNotEmpty()
       screenshots.forEach { assertThat(File(reportDir, it.asString)).exists() }
     }
+  }
+
+  @Test
+  fun `failing test is retried once and keeps its first failure`() {
+    val failing = deviceTest("mainActivity_displaysContentFromActivityLifecycle_failure")
+    assertThat(failing["status"].asString).isEqualTo("FAIL")
+    assertThat(failing["attempts"].asInt).isEqualTo(2)
+    assertThat(failing["flaky"].asBoolean).isFalse()
+    val previous = failing["previousAttempts"].asJsonArray.single().asJsonObject
+    assertThat(previous["status"].asString).isEqualTo("FAIL")
+    assertThat(previous["exception"].asString).contains("Test failure")
+
+    // passing / ignored / assumption tests are never retried
+    for (name in
+      listOf(
+        "mainActivity_displaysContentFromActivityLifecycle",
+        "mainActivity_ignoredTest",
+        "mainActivity_assumptionFailureTest",
+      )) {
+      assertThat(deviceTest(name)["attempts"].asInt).describedAs(name).isEqualTo(1)
+    }
+  }
+
+  @Test
+  fun `junit xml records the retried failure as rerunFailure`() {
+    val xml =
+      File(reportDir, "junit").listFiles()!!.first { it.name.startsWith("TEST-") }.readText()
+    assertThat(xml).contains("<rerunFailure ")
   }
 
   @Test

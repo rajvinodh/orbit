@@ -76,6 +76,7 @@ abstract class OrbitTestTask : DefaultTask() {
 
   // ── Execution ──
   @get:Optional @get:Input abstract val executionMode: Property<String>
+  @get:Optional @get:Input abstract val retries: Property<Int>
   @get:Optional @get:Input abstract val grantAll: Property<Boolean>
   @get:Optional @get:Input abstract val clearAppData: Property<Boolean>
   @get:Optional @get:Input abstract val coverage: Property<Boolean>
@@ -186,6 +187,7 @@ abstract class OrbitTestTask : DefaultTask() {
     instrumentationArgs.get().forEach { (k, v) -> args += listOf("-e", k, v) }
     opt("--external-ids", externalIds)
     opt("--execution-mode", executionMode)
+    opt("--retries", retries)
     flag("--grant-all", grantAll)
     flag("--clear-app-data", clearAppData)
     flag("--coverage", coverage)

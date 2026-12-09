@@ -47,6 +47,7 @@
 | External test ID | Generic `@ExternalId`, TMS-agnostic |
 | Test selection by external ID | Pluggable `TestSelectionStrategy` |
 | Device disconnection handling | Full lifecycle — provision + execution |
+| Retries / flaky detection | `retries = N` → `RetryPolicy.onFailure(N)`; attempts kept on `TestResult.previousAttempts` |
 | HTML report | Immersive SPA |
 | Report publishing | Pluggable `ReportPublisher` |
 
@@ -57,7 +58,6 @@
 - Dependent tests (`@DependencyMethod` / `@DependeeMethod`)
 - Device eligibility checker
 - TAP live status update
-- `retryTimes` (designed for easy future addition via `RetryPolicy`)
 - `initScript`
 - `noAnimations` — animated GIF generation removed entirely
 - `mapLogcatForAll` — when `trackLogcat=true`, logcat always mapped to failed tests only
@@ -412,19 +412,26 @@ The system is designed so that **adding a feature = adding a class**. No existin
 public interface RetryPolicy {
     RetryPolicy NONE = (ctx, result) -> false;
 
-    boolean shouldRetry(TestExecutionContext ctx, TestResult result);
-}
+    boolean shouldRetry(TestExecutionContext ctx, TestResult result);   // ctx = attempt just run
 
-// Future example — add without touching any existing class:
-public class MaxAttemptsRetryPolicy implements RetryPolicy {
-    private final int maxAttempts;
-
-    @Override
-    public boolean shouldRetry(TestExecutionContext ctx, TestResult result) {
-        return result.isFailed() && ctx.getAttemptNumber() < maxAttempts;
-    }
+    /** Retry FAIL only (never ASSUMPTION_FAILURE / IGNORED / no result), up to maxRetries extra runs. */
+    static RetryPolicy onFailure(int maxRetries) { ... }
 }
 ```
+
+`RunConfig.retries` (`--retries`, Gradle `retries`) selects `onFailure(retries)`. Otherwise
+`RunConfig.retryPolicy` is used, so library users can plug in a custom rule. See
+`RunConfig.effectiveRetryPolicy()`.
+
+**Attempt history.** `TestExecutionPipeline.execute` returns one `TestResult` per attempt, oldest
+first. An attempt that never reached `testEnded` leaves the listener's previous result in place.
+That result is detected by reference, so it isn't recorded twice, and the loop stops.
+`DeviceOrchestrator` keeps the last attempt as the result and stores the earlier ones as
+`TestResult.previousAttempts` (`TestAttempt`: status, exception, startedAt, durationMs).
+`isFlaky()` = final PASS with at least one previous attempt. Summary counts use the final status, so a
+flaky test counts as passed. `summary.flaky` reports flaky tests separately. In FANOUT, a test is flaky
+if its aggregate is PASS and any device needed a retry. `OrbitTestRunListener` clears
+`runFailureMessage` at each `testRunStarted`, so a crashed attempt doesn't make a later passing attempt look failed.
 
 ### TestSelectionStrategy
 
@@ -634,29 +641,32 @@ public class TestExecutionPipeline {
     private final List<PostTestAction> postActions;
     private final RetryPolicy retryPolicy;
 
-    public void execute(IDevice device, TestExecutionContext ctx,
+    public List<TestResult> execute(IDevice device, TestExecutionContext ctx,
                         RemoteAndroidTestRunner runner,
                         Collection<ITestRunListener> listeners,
                         RecentTestOutcomeProvider outcomeProvider) throws Exception {
+        List<TestResult> attempts = new ArrayList<>();
         int attempt = 0;
         TestResult result;
         do {
             ctx = ctx.withAttemptNumber(attempt);
-
-            for (PreTestAction action : preActions) {
-                action.before(device, ctx);
+            boolean failed;
+            try {
+                for (PreTestAction action : preActions) action.before(device, ctx);
+                runner.run(listeners);
+                failed = outcomeProvider.didRecentTestFail();
+            } catch (Exception e) {
+                runPostActionsAfterFailure(device, ctx, e);   // cleanup always runs
+                throw e;
             }
+            for (PostTestAction action : postActions) action.after(device, ctx, failed);
 
-            runner.run(listeners);
-
-            boolean failed = outcomeProvider.didRecentTestFail();
-            for (PostTestAction action : postActions) {
-                action.after(device, ctx, failed);
-            }
-
-            result = outcomeProvider.getLastResult();
+            TestResult latest = outcomeProvider.getLastResult();
+            result = (attempts.isEmpty() || latest != last(attempts)) ? latest : null;  // stale → stop
+            if (result != null) attempts.add(result);
             attempt++;
         } while (retryPolicy.shouldRetry(ctx, result));
+        return attempts;   // one per attempt, oldest first
     }
 }
 ```
@@ -1022,7 +1032,8 @@ Writes one `TEST-{serial}.xml` per device to `orbit-report/junit/`. Compatible w
 | TestStatus | XML element |
 |---|---|
 | `PASS` | self-closing `<testcase/>` |
-| `FAIL` | `<testcase><failure message type>…stack trace…</failure></testcase>` |
+| `PASS` after retries (flaky) | `<testcase>` + one `<flakyFailure message type time><stackTrace>…</stackTrace></flakyFailure>` per earlier attempt (Surefire rerun format) |
+| `FAIL` | `<testcase><failure message type>…stack trace…</failure></testcase>` + one `<rerunFailure>` per earlier attempt |
 | `IGNORED` | `<testcase><skipped/></testcase>` |
 | `ASSUMPTION_FAILURE` | `<testcase><skipped message="Assumption failed"/></testcase>` |
 

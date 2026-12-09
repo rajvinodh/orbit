@@ -74,7 +74,9 @@ public final class OrbitTestRunListener implements ITestRunListener, RecentTestO
   }
 
   @Override
-  public void testRunStarted(String runName, int testCount) {}
+  public void testRunStarted(String runName, int testCount) {
+    runFailureMessage = null; // one listener spans every retry of a test — reset per run
+  }
 
   @Override
   public void testRunStopped(long elapsedTime) {}

@@ -29,6 +29,19 @@ public class TestResult {
   @Nullable String externalId;
   @Nullable String ignoredReason;
 
+  /** Earlier failed runs when the test was retried, oldest first. Empty if it ran once. */
+  @Singular List<TestAttempt> previousAttempts;
+
+  /** Total runs, including this final one. */
+  public int getAttempts() {
+    return previousAttempts.size() + 1;
+  }
+
+  /** Failed at least once, then passed on a retry. */
+  public boolean isFlaky() {
+    return isPassed() && !previousAttempts.isEmpty();
+  }
+
   public boolean isCrashed() {
     return !crashLog.isEmpty();
   }

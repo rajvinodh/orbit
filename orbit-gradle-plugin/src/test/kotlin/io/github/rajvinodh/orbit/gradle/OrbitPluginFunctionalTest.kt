@@ -21,6 +21,7 @@ class OrbitPluginFunctionalTest {
         orbit {
             className = "com.fixed.FromOrbitGradle"
             executionMode = "DISTRIBUTE"
+            retries = 1
             grantAll = true
             instrumentationArgs = [listener: "com.Printer", mock: "false"]
         }
@@ -42,6 +43,7 @@ class OrbitPluginFunctionalTest {
             doLast {
                 println "className=" + t.className.get()
                 println "executionMode=" + t.executionMode.get()
+                println "retries=" + t.retries.get()
                 println "grantAll=" + t.grantAll.get()
                 println "devices=" + t.devices.get().join(',')
                 println "args=" + new TreeMap(t.instrumentationArgs.get())
@@ -71,6 +73,7 @@ class OrbitPluginFunctionalTest {
     assertThat(result.output)
       .contains("className=com.fixed.FromOrbitGradle")
       .contains("executionMode=DISTRIBUTE")
+      .contains("retries=1")
       .contains("grantAll=true")
       .contains("args=[listener:com.Printer, mock:false]")
       .contains("testApk=<none>")
@@ -84,6 +87,7 @@ class OrbitPluginFunctionalTest {
           "-q",
           "-Porbit.className=com.cli.Override",
           "-Porbit.executionMode=FANOUT",
+          "-Porbit.retries=3",
           "-Porbit.devices=emulator-5554, emulator-5556",
           "-Porbit.instrumentationArgs=mock=true,env=qa",
           "-Porbit.testApk=build/apks/test.apk",
@@ -93,6 +97,7 @@ class OrbitPluginFunctionalTest {
     assertThat(result.output)
       .contains("className=com.cli.Override")
       .contains("executionMode=FANOUT")
+      .contains("retries=3")
       .contains("devices=emulator-5554,emulator-5556")
       .contains("args=[env:qa, listener:com.Printer, mock:true]")
       .contains("testApk=test.apk")

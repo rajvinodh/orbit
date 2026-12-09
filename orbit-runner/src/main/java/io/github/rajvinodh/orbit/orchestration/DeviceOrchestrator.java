@@ -13,6 +13,7 @@ import io.github.rajvinodh.orbit.collection.ScreenshotProcessor;
 import io.github.rajvinodh.orbit.collection.VideoProcessor;
 import io.github.rajvinodh.orbit.config.RunConfig;
 import io.github.rajvinodh.orbit.domain.DeviceResult;
+import io.github.rajvinodh.orbit.domain.TestAttempt;
 import io.github.rajvinodh.orbit.domain.TestCase;
 import io.github.rajvinodh.orbit.domain.TestMetadata;
 import io.github.rajvinodh.orbit.domain.TestResult;
@@ -94,9 +95,11 @@ public class DeviceOrchestrator {
     OrbitTestRunListener orbitListener = new OrbitTestRunListener();
     RemoteAndroidTestRunner runner = createRunner(device, test);
 
+    List<TestResult> attempts;
     try {
-      pipeline.execute(
-          device, ctx, runner, List.of(orbitListener, session.getMulticast()), orbitListener);
+      attempts =
+          pipeline.execute(
+              device, ctx, runner, List.of(orbitListener, session.getMulticast()), orbitListener);
     } catch (DeviceDisconnectedException e) {
       throw e;
     } catch (Exception e) {
@@ -112,7 +115,7 @@ public class DeviceOrchestrator {
           device.getSerialNumber(), new IllegalStateException(runFailure));
     }
 
-    TestResult result = orbitListener.getLastResult();
+    TestResult result = withPreviousAttempts(attempts);
     if (result != null) {
       if (metadata != null && metadata.getExternalId() != null) {
         result = result.toBuilder().externalId(metadata.getExternalId()).build();
@@ -123,6 +126,16 @@ public class DeviceOrchestrator {
       session.addException(runFailure);
     }
     return result;
+  }
+
+  /** The final attempt, carrying every earlier attempt as history. Null if none reported. */
+  private static @Nullable TestResult withPreviousAttempts(@Nullable List<TestResult> attempts) {
+    if (attempts == null || attempts.isEmpty()) return null;
+    TestResult last = attempts.get(attempts.size() - 1);
+    if (attempts.size() == 1) return last;
+    TestResult.TestResultBuilder b = last.toBuilder().clearPreviousAttempts();
+    attempts.subList(0, attempts.size() - 1).forEach(a -> b.previousAttempt(TestAttempt.from(a)));
+    return b.build();
   }
 
   public void endSession(IDevice device, DeviceSession session) {

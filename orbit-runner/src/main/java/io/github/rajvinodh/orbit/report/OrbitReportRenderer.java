@@ -11,6 +11,7 @@ import io.github.rajvinodh.orbit.domain.DeviceDetails;
 import io.github.rajvinodh.orbit.domain.DeviceResult;
 import io.github.rajvinodh.orbit.domain.ExecutionMode;
 import io.github.rajvinodh.orbit.domain.OrbitSummary;
+import io.github.rajvinodh.orbit.domain.TestAttempt;
 import io.github.rajvinodh.orbit.domain.TestCase;
 import io.github.rajvinodh.orbit.domain.TestResult;
 import io.github.rajvinodh.orbit.domain.TestStatus;
@@ -90,11 +91,12 @@ public class OrbitReportRenderer implements ReportRenderer {
 
   private JsonObject buildDistributeSummary(OrbitSummary summary) {
     int total = summary.getMissedTests().size();
-    int passed = 0, failed = 0, ignored = summary.getMissedTests().size();
+    int passed = 0, failed = 0, ignored = summary.getMissedTests().size(), flaky = 0;
 
     for (DeviceResult dr : summary.getResults().values()) {
       for (TestResult tr : dr.getTestResults().values()) {
         total++;
+        if (tr.isFlaky()) flaky++;
         switch (tr.getStatus()) {
           case PASS -> passed++;
           case FAIL -> failed++;
@@ -108,6 +110,7 @@ public class OrbitReportRenderer implements ReportRenderer {
     s.addProperty("passed", passed);
     s.addProperty("failed", failed);
     s.addProperty("ignored", ignored);
+    s.addProperty("flaky", flaky);
     return s;
   }
 
@@ -124,12 +127,17 @@ public class OrbitReportRenderer implements ReportRenderer {
         case IGNORED, ASSUMPTION_FAILURE -> ignored++;
       }
     }
+    long flaky =
+        aggregated.entrySet().stream()
+            .filter(e -> e.getValue() == TestStatus.PASS && isFlakyOnAnyDevice(summary, e.getKey()))
+            .count();
 
     JsonObject s = new JsonObject();
     s.addProperty("total", total);
     s.addProperty("passed", passed);
     s.addProperty("failed", failed);
     s.addProperty("ignored", ignored);
+    s.addProperty("flaky", flaky);
     return s;
   }
 
@@ -149,6 +157,12 @@ public class OrbitReportRenderer implements ReportRenderer {
     return result;
   }
 
+  private static boolean isFlakyOnAnyDevice(OrbitSummary summary, TestCase tc) {
+    return summary.getResults().values().stream()
+        .map(dr -> dr.getTestResults().get(tc))
+        .anyMatch(tr -> tr != null && tr.isFlaky());
+  }
+
   private TestStatus worstWins(List<TestStatus> statuses) {
     if (statuses.contains(TestStatus.FAIL)) return TestStatus.FAIL;
     if (statuses.contains(TestStatus.ASSUMPTION_FAILURE)) return TestStatus.ASSUMPTION_FAILURE;
@@ -165,6 +179,7 @@ public class OrbitReportRenderer implements ReportRenderer {
       obj.addProperty("className", tc.getClassName());
       obj.addProperty("methodName", tc.getMethodName());
       obj.addProperty("aggregatedStatus", e.getValue().name());
+      obj.addProperty("flaky", e.getValue() == TestStatus.PASS && isFlakyOnAnyDevice(summary, tc));
 
       JsonObject deviceStatuses = new JsonObject();
       for (DeviceResult dr : summary.getResults().values()) {
@@ -229,6 +244,18 @@ public class OrbitReportRenderer implements ReportRenderer {
     addNullable(t, "externalId", tr.getExternalId());
     addNullable(t, "exception", tr.getException());
     addNullable(t, "ignoredReason", tr.getIgnoredReason());
+    t.addProperty("attempts", tr.getAttempts());
+    t.addProperty("flaky", tr.isFlaky());
+    JsonArray previous = new JsonArray();
+    for (TestAttempt a : tr.getPreviousAttempts()) {
+      JsonObject p = new JsonObject();
+      p.addProperty("status", a.getStatus().name());
+      addNullable(p, "exception", a.getException());
+      p.addProperty("startedAt", a.getStartedAt());
+      p.addProperty("durationMs", a.getDurationMs());
+      previous.add(p);
+    }
+    t.add("previousAttempts", previous);
 
     JsonArray shots = new JsonArray();
     tr.getScreenshots().forEach(f -> shots.add(relativize(reportRoot, f)));

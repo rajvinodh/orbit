@@ -17,6 +17,16 @@ class OrbitTestRunListenerTest {
   }
 
   @Test
+  fun `run failure from a previous run is cleared when the next run starts`() {
+    listener.testRunStarted("run", 1)
+    listener.testRunFailed("Instrumentation run failed due to 'Process crashed.'")
+    assertThat(listener.getRunFailureMessage()).isNotNull()
+
+    listener.testRunStarted("run", 1) // retry
+    assertThat(listener.getRunFailureMessage()).isNull()
+  }
+
+  @Test
   fun `testStarted creates entry and resets recentTestFailed`() {
     listener.testFailed(test, "boom") // set failed first
     listener.testStarted(test)

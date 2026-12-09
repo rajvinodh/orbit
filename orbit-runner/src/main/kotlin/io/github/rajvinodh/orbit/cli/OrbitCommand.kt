@@ -5,6 +5,7 @@ import com.github.ajalt.clikt.parameters.arguments.argument
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.*
 import com.github.ajalt.clikt.parameters.types.file
+import com.github.ajalt.clikt.parameters.types.int
 import com.github.ajalt.clikt.parameters.types.long
 import io.github.rajvinodh.orbit.OrbitRunner
 import io.github.rajvinodh.orbit.config.RunConfig
@@ -69,6 +70,11 @@ class OrbitCommand :
       )
       .convert { ExecutionMode.valueOf(it.uppercase()) }
       .default(ExecutionMode.DISTRIBUTE)
+  private val retries by
+    option("--retries", help = "Re-run a failed test up to N more times (default 0)")
+      .int()
+      .default(0)
+      .check("must be >= 0") { it >= 0 }
   private val grantAll by option("--grant-all").flag()
   private val clearAppData by
     option("--clear-app-data", help = "Run 'pm clear' before each test").flag()
@@ -133,6 +139,7 @@ class OrbitCommand :
         .methodName(methodName)
         .instrumentationArgs(instrumentationArgs.toMap())
         .executionMode(executionMode)
+        .retries(retries)
         .grantAll(grantAll)
         .clearAppDataBeforeEachTest(clearAppData)
         .codeCoverage(coverage)

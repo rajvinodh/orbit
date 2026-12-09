@@ -91,7 +91,15 @@ public class RunConfig {
   @Singular List<ITestRunListener> testRunListeners;
 
   // --- Retry ---
+  /** Re-run a FAILed test up to this many extra times. 0 = no retries. Overrides retryPolicy. */
+  @Builder.Default int retries = 0;
+
+  /** Custom retry rule for library users; ignored when {@code retries > 0}. */
   @Builder.Default RetryPolicy retryPolicy = RetryPolicy.NONE;
+
+  public RetryPolicy effectiveRetryPolicy() {
+    return retries > 0 ? RetryPolicy.onFailure(retries) : retryPolicy;
+  }
 
   // --- Debug ---
   @Builder.Default boolean debug = false;
