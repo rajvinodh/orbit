@@ -1587,7 +1587,10 @@ exit code: 0 → print report link · 1 → tests failed (fail build unless igno
 ### Key invariants
 
 - `orbitTest` has no dependency on compile/assemble tasks: it runs prebuilt APKs only.
-- AGP is `compileOnly`. `AndroidVariantWiring` is loaded only inside `pluginManager.withPlugin("com.android.application")`.
+- AGP is `compileOnly`. `AndroidVariantWiring` and `OrbitVariantTestTask` are loaded only inside `pluginManager.withPlugin("com.android.application")`.
+- Configuration-cache safe: the variant task's inputs are AGP's APK **directories** (`SingleArtifact.APK`), which carry
+  the assemble dependency. `output-metadata.json` is read only in the task action (`BuiltArtifactsLoader`); mapping
+  the directory provider to a file at configuration time fails when the cache is stored, before the APK exists.
 - Provider lambdas never touch `Project` at execution time (`GradleOverrides` captures directories up front).
 - With ABI/density splits the universal APK is preferred, else the first one.
 

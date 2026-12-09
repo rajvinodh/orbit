@@ -110,19 +110,25 @@ abstract class OrbitTestTask : DefaultTask() {
     const val RUNNER_MAIN_CLASS = "io.github.rajvinodh.orbit.cli.OrbitCommandKt"
   }
 
+  /** The test APK to run. Called at execution time, after every input task has run. */
+  protected open fun resolveTestApk(): File =
+    testApk.orNull?.asFile
+      ?: throw GradleException(
+        "Orbit: no test APK. Pass -Porbit.testApk=<path> or set orbit { testApk = file(\"...\") }."
+      )
+
+  /** The target (app) APK. Called at execution time, after every input task has run. */
+  protected open fun resolveTargetApk(): File =
+    targetApk.orNull?.asFile
+      ?: throw GradleException(
+        "Orbit: no target (app) APK. Pass -Porbit.targetApk=<path> or set " +
+          "orbit { targetApk = file(\"...\") }."
+      )
+
   @TaskAction
   fun runOrbit() {
-    val testApkFile =
-      testApk.orNull?.asFile
-        ?: throw GradleException(
-          "Orbit: no test APK. Pass -Porbit.testApk=<path> or set orbit { testApk = file(\"...\") }."
-        )
-    val targetApkFile =
-      targetApk.orNull?.asFile
-        ?: throw GradleException(
-          "Orbit: no target (app) APK. Pass -Porbit.targetApk=<path> or set " +
-            "orbit { targetApk = file(\"...\") }."
-        )
+    val testApkFile = resolveTestApk()
+    val targetApkFile = resolveTargetApk()
     if (methodName.isPresent && !className.isPresent) {
       throw GradleException("Orbit: methodName '${methodName.get()}' requires className.")
     }
