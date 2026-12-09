@@ -17,6 +17,14 @@ export interface LogLine {
   msg: string;
 }
 
+/** An earlier failed run of a test that was retried. */
+export interface TestAttempt {
+  status: TestStatus;
+  exception?: string | null;
+  startedAt: number;
+  durationMs: number;
+}
+
 export interface TestResult {
   className: string;
   methodName: string;
@@ -31,6 +39,11 @@ export interface TestResult {
   files: string[];
   logcat: LogLine[];
   crashLog: LogLine[];
+  /** Total runs including the final one. Absent in reports from orbit < 1.0.2. */
+  attempts?: number;
+  /** Passed on a retry after failing. */
+  flaky?: boolean;
+  previousAttempts?: TestAttempt[];
 }
 
 export interface DeviceResult {
@@ -49,6 +62,7 @@ export interface AggregatedTest {
   methodName: string;
   aggregatedStatus: TestStatus;
   deviceStatuses: Record<string, TestStatus>;
+  flaky?: boolean;
 }
 
 export interface ReportMeta {
@@ -64,6 +78,7 @@ export interface ReportSummary {
   passed: number;
   failed: number;
   ignored: number;
+  flaky?: number;
 }
 
 export interface ReportData {

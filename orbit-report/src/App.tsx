@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import type { ReportData } from "./types/report";
+import type { TestFocus } from "./types/navigation";
 import { SummaryDashboard } from "./components/SummaryDashboard";
 import { DeviceView } from "./components/DeviceView";
 import { ComparisonView } from "./components/ComparisonView";
@@ -27,6 +28,7 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("summary");
   const [focusedDevice, setFocusedDevice] = useState<string | null>(null);
+  const [focusedTest, setFocusedTest] = useState<TestFocus | null>(null);
 
   useEffect(() => {
     // Prefer data injected inline by OrbitReportRenderer (works on file://).
@@ -47,8 +49,10 @@ export default function App() {
   if (error) return <ErrorState message={error} />;
   if (!data) return <LoadingState />;
 
-  function handleFailedClick(serial: string) {
+  // Jump to a device's page with one test expanded and scrolled into view
+  function openTest(serial: string, className: string, methodName: string) {
     setFocusedDevice(serial);
+    setFocusedTest({ serial, className, methodName, nonce: Date.now() });
     setTab("devices");
   }
 
@@ -67,7 +71,11 @@ export default function App() {
           {TABS.map((t) => (
             <button
               key={t.id}
-              onClick={() => { setTab(t.id); if (t.id !== "devices") setFocusedDevice(null); }}
+              onClick={() => {
+                setTab(t.id);
+                setFocusedTest(null);
+                if (t.id !== "devices") setFocusedDevice(null);
+              }}
               className={`px-3 py-1.5 rounded text-xs transition-colors ${
                 tab === t.id
                   ? "bg-gray-800 text-white"
@@ -83,7 +91,7 @@ export default function App() {
       {/* Content */}
       <main className="flex-1 px-6 py-6 max-w-6xl mx-auto w-full">
         {tab === "summary" && (
-          <SummaryDashboard data={data} onFailedClick={handleFailedClick} />
+          <SummaryDashboard data={data} onOpenTest={openTest} />
         )}
 
         {tab === "devices" && (
@@ -92,7 +100,7 @@ export default function App() {
             {data.devices.length > 1 && (
               <div className="flex gap-2 mb-6 flex-wrap">
                 <button
-                  onClick={() => setFocusedDevice(null)}
+                  onClick={() => { setFocusedDevice(null); setFocusedTest(null); }}
                   className={`px-3 py-1 rounded text-xs border transition-colors ${
                     focusedDevice === null
                       ? "bg-gray-700 border-gray-500 text-white"
@@ -104,7 +112,7 @@ export default function App() {
                 {data.devices.map((d) => (
                   <button
                     key={d.serial}
-                    onClick={() => setFocusedDevice(d.serial)}
+                    onClick={() => { setFocusedDevice(d.serial); setFocusedTest(null); }}
                     className={`px-3 py-1 rounded text-xs border transition-colors ${
                       focusedDevice === d.serial
                         ? "bg-gray-700 border-gray-500 text-white"
@@ -120,12 +128,16 @@ export default function App() {
             {data.devices
               .filter((d) => focusedDevice === null || d.serial === focusedDevice)
               .map((d) => (
-                <DeviceView key={d.serial} device={d} />
+                <DeviceView
+                  key={d.serial}
+                  device={d}
+                  focusedTest={focusedTest?.serial === d.serial ? focusedTest : null}
+                />
               ))}
           </div>
         )}
 
-        {tab === "compare" && <ComparisonView data={data} />}
+        {tab === "compare" && <ComparisonView data={data} onOpenTest={openTest} />}
       </main>
     </div>
   );

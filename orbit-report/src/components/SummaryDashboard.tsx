@@ -1,6 +1,8 @@
 import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from "recharts";
 import type { ReportData, TestResult, TestStatus } from "../types/report";
+import type { OpenTest } from "../types/navigation";
 import { StatusBadge } from "./StatusBadge";
+import { RetryBadge } from "./RetryBadge";
 
 function fmtMs(ms: number) {
   const s = Math.round(ms / 1000);
@@ -12,7 +14,7 @@ function fmtTime(epoch: number) {
 }
 
 // Gantt timeline — renders one bar per test per device, coloured by status
-function GanttChart({ data }: { data: ReportData }) {
+function GanttChart({ data, onOpenTest }: { data: ReportData; onOpenTest: OpenTest }) {
   const startMs = data.meta.startedAt;
   const totalMs = data.meta.durationMs || 1;
 
@@ -31,19 +33,44 @@ function GanttChart({ data }: { data: ReportData }) {
             {device.model} <span className="text-gray-700">({device.serial})</span>
           </div>
           <div className="relative h-5 bg-gray-800 rounded">
+            {device.tests.flatMap((t, ti) =>
+              (t.previousAttempts ?? []).map((a, ai) => {
+                const left = ((a.startedAt - startMs) / totalMs) * 100;
+                const width = Math.max((a.durationMs / totalMs) * 100, 0.3);
+                return (
+                  <button
+                    key={`p${ti}-${ai}`}
+                    type="button"
+                    title={`${t.className}.${t.methodName} — attempt ${ai + 1} ${a.status} (${fmtMs(a.durationMs)}) — click to open`}
+                    aria-label={`Open ${t.className}.${t.methodName} on ${device.serial}`}
+                    onClick={() => onOpenTest(device.serial, t.className, t.methodName)}
+                    className="absolute h-full rounded-sm cursor-pointer opacity-40 hover:opacity-80 hover:ring-2 hover:ring-white/70 hover:z-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                    style={{
+                      left: `${left}%`,
+                      width: `${width}%`,
+                      backgroundColor: STATUS_COLOR[a.status],
+                      backgroundImage:
+                        "repeating-linear-gradient(45deg, transparent 0 3px, rgba(0,0,0,.35) 3px 6px)",
+                    }}
+                  />
+                );
+              })
+            )}
             {device.tests.map((t, i) => {
               const left = ((t.startedAt - startMs) / totalMs) * 100;
               const width = Math.max((t.durationMs / totalMs) * 100, 0.3);
               return (
-                <div
+                <button
                   key={i}
-                  title={`${t.className}.${t.methodName} (${fmtMs(t.durationMs)})`}
-                  className="absolute h-full rounded-sm"
+                  type="button"
+                  title={`${t.className}.${t.methodName}${(t.attempts ?? 1) > 1 ? ` — attempt ${t.attempts}` : ""} (${fmtMs(t.durationMs)}) — click to open`}
+                  aria-label={`Open ${t.className}.${t.methodName} on ${device.serial}`}
+                  onClick={() => onOpenTest(device.serial, t.className, t.methodName)}
+                  className="absolute h-full rounded-sm cursor-pointer opacity-85 hover:opacity-100 hover:ring-2 hover:ring-white/70 hover:z-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                   style={{
                     left: `${left}%`,
                     width: `${width}%`,
                     backgroundColor: STATUS_COLOR[t.status],
-                    opacity: 0.85,
                   }}
                 />
               );
@@ -57,10 +84,10 @@ function GanttChart({ data }: { data: ReportData }) {
 
 interface Props {
   data: ReportData;
-  onFailedClick: (deviceSerial: string) => void;
+  onOpenTest: OpenTest;
 }
 
-export function SummaryDashboard({ data, onFailedClick }: Props) {
+export function SummaryDashboard({ data, onOpenTest }: Props) {
   const { summary, meta } = data;
   const passRate = summary.total > 0 ? Math.round((summary.passed / summary.total) * 100) : 0;
 
@@ -73,6 +100,7 @@ export function SummaryDashboard({ data, onFailedClick }: Props) {
   const assumptionCount = aggregated
     ? aggregated.filter((t) => t.aggregatedStatus === "ASSUMPTION_FAILURE").length
     : allTests.filter((t) => t.status === "ASSUMPTION_FAILURE").length;
+  const flakyCount = summary.flaky ?? 0;
 
   const pieData = [
     { name: "Passed",             value: summary.passed,  color: "#22c55e" },
@@ -108,6 +136,9 @@ export function SummaryDashboard({ data, onFailedClick }: Props) {
             { label: "Failed",     value: summary.failed,  cls: "text-red-400" },
             { label: "Ignored",    value: ignoredCount,    cls: "text-gray-400" },
             { label: "Assumption", value: assumptionCount, cls: "text-yellow-400" },
+            ...(flakyCount > 0
+              ? [{ label: "Flaky", value: flakyCount, cls: "text-purple-400" }]
+              : []),
           ].map(({ label, value, cls }) => (
             <div key={label} className="text-center">
               <div className={`text-3xl font-bold ${cls}`}>{value}</div>
@@ -150,7 +181,7 @@ export function SummaryDashboard({ data, onFailedClick }: Props) {
       {/* Gantt */}
       <div>
         <h2 className="text-sm font-semibold text-gray-400 mb-3">Timeline</h2>
-        <GanttChart data={data} />
+        <GanttChart data={data} onOpenTest={onOpenTest} />
       </div>
 
       {/* FANOUT: aggregated test table */}
@@ -162,18 +193,25 @@ export function SummaryDashboard({ data, onFailedClick }: Props) {
           <div className="space-y-1">
             {data.tests.map((t, i) => (
               <div key={i} className="flex items-start gap-2 text-xs py-1 border-b border-gray-800">
-                <div className="mt-0.5 shrink-0">
+                <div className="mt-0.5 shrink-0 flex items-center gap-1">
                   <StatusBadge status={t.aggregatedStatus} />
+                  {t.flaky && <RetryBadge attempts={2} flaky />}
                 </div>
                 <div>
                   <span className="text-gray-500">{t.className}.</span>
                   <span className="text-gray-200">{t.methodName}</span>
                   <div className="flex flex-wrap gap-3 mt-0.5">
                     {Object.entries(t.deviceStatuses).map(([serial, status]) => (
-                      <span key={serial} className="text-gray-600">
+                      <button
+                        key={serial}
+                        type="button"
+                        title={`Open this test's result on ${serial}`}
+                        onClick={() => onOpenTest(serial, t.className, t.methodName)}
+                        className="text-gray-600 hover:underline underline-offset-2 decoration-gray-500"
+                      >
                         {serial}:{" "}
                         <span className={statusTextClass(status)}>{status}</span>
-                      </span>
+                      </button>
                     ))}
                   </div>
                 </div>
@@ -193,7 +231,7 @@ export function SummaryDashboard({ data, onFailedClick }: Props) {
             {failedTests.map(({ device, test }, i) => (
               <li key={i}>
                 <button
-                  onClick={() => onFailedClick(device)}
+                  onClick={() => onOpenTest(device, test.className, test.methodName)}
                   className="text-left text-xs hover:text-red-300 transition-colors"
                 >
                   <span className="text-red-500 mr-2">✗</span>

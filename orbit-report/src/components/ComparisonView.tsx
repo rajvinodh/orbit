@@ -1,4 +1,5 @@
 import type { ReportData, TestResult } from "../types/report";
+import type { OpenTest } from "../types/navigation";
 import { StatusBadge } from "./StatusBadge";
 
 interface TestKey {
@@ -12,9 +13,10 @@ function key(t: TestKey) {
 
 interface Props {
   data: ReportData;
+  onOpenTest: OpenTest;
 }
 
-export function ComparisonView({ data }: Props) {
+export function ComparisonView({ data, onOpenTest }: Props) {
   // Collect tests that appear on more than one device
   const testToDevices = new Map<string, { key: TestKey; results: Map<string, TestResult> }>();
 
@@ -62,7 +64,17 @@ export function ComparisonView({ data }: Props) {
                 const r = results.get(serial);
                 return (
                   <td key={serial} className="py-2 px-3 text-center">
-                    {r ? <StatusBadge status={r.status} /> : (
+                    {r ? (
+                      <button
+                        type="button"
+                        title={`Open ${k.className}.${k.methodName} on ${serial}`}
+                        aria-label={`Open ${k.className}.${k.methodName} on ${serial}`}
+                        onClick={() => onOpenTest(serial, k.className, k.methodName)}
+                        className="rounded hover:ring-2 hover:ring-white/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        <StatusBadge status={r.status} />
+                      </button>
+                    ) : (
                       <span className="text-gray-700">—</span>
                     )}
                   </td>

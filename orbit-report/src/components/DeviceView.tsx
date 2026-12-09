@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { DeviceResult, TestStatus } from "../types/report";
+import type { TestFocus } from "../types/navigation";
 import { StatusBadge } from "./StatusBadge";
 import { TestRow } from "./TestRow";
 
@@ -8,18 +9,34 @@ function fmtMs(ms: number) {
   return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`;
 }
 
-type Filter = "ALL" | TestStatus;
+type Filter = "ALL" | TestStatus | "FLAKY";
 
 interface Props {
   device: DeviceResult;
+  /** When set (and on this device), that test is expanded and scrolled into view. */
+  focusedTest?: TestFocus | null;
 }
 
-export function DeviceView({ device }: Props) {
+export function DeviceView({ device, focusedTest }: Props) {
   const [filter, setFilter] = useState<Filter>("ALL");
 
+  // A filter could hide the requested test — show everything when a new one is requested.
+  const focusNonce = focusedTest?.nonce;
+  const [seenNonce, setSeenNonce] = useState(focusNonce);
+  if (focusNonce !== seenNonce) {
+    setSeenNonce(focusNonce);
+    if (focusNonce !== undefined) setFilter("ALL");
+  }
+
+  const isFocused = (className: string, methodName: string) =>
+    focusedTest != null &&
+    focusedTest.className === className &&
+    focusedTest.methodName === methodName;
+
   const visible = device.tests.filter(
-    (t) => filter === "ALL" || t.status === filter
+    (t) => filter === "ALL" || (filter === "FLAKY" ? t.flaky : t.status === filter)
   );
+  const flakyCount = device.tests.filter((t) => t.flaky).length;
 
   const counts: Record<TestStatus, number> = { PASS: 0, FAIL: 0, IGNORED: 0, ASSUMPTION_FAILURE: 0 };
   device.tests.forEach((t) => counts[t.status]++);
@@ -38,7 +55,9 @@ export function DeviceView({ device }: Props) {
 
       {/* Filter bar */}
       <div className="flex gap-2 mb-3">
-        {(["ALL", "FAIL", "PASS", "IGNORED", "ASSUMPTION_FAILURE"] as const).map((f) => (
+        {(["ALL", "FAIL", "PASS", "FLAKY", "IGNORED", "ASSUMPTION_FAILURE"] as const)
+          .filter((f) => f !== "FLAKY" || flakyCount > 0)
+          .map((f) => (
           <button
             key={f}
             onClick={() => setFilter(f)}
@@ -48,7 +67,11 @@ export function DeviceView({ device }: Props) {
                 : "border-gray-800 text-gray-500 hover:border-gray-600"
             }`}
           >
-            {f === "ALL" ? `All (${device.tests.length})` : `${f} (${counts[f as TestStatus]})`}
+            {f === "ALL"
+              ? `All (${device.tests.length})`
+              : f === "FLAKY"
+                ? `FLAKY (${flakyCount})`
+                : `${f} (${counts[f]})`}
           </button>
         ))}
       </div>
@@ -74,7 +97,11 @@ export function DeviceView({ device }: Props) {
               </tr>
             ) : (
               visible.map((t, i) => (
-                <TestRow key={`${t.className}${t.methodName}${i}`} test={t} />
+                <TestRow
+                  key={`${t.className}${t.methodName}${i}`}
+                  test={t}
+                  focusNonce={isFocused(t.className, t.methodName) ? focusedTest!.nonce : undefined}
+                />
               ))
             )}
           </tbody>
