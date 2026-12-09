@@ -8,7 +8,7 @@ include(":composeApp")
 pluginManagement {
   val published = providers.gradleProperty("orbitPublished").orNull == "true"
   if (published) {
-    plugins { id("io.github.rajvinodh.orbit") version "1.0.1" }
+    plugins { id("io.github.rajvinodh.orbit") version "1.0.2" }
   } else {
     includeBuild("..")
   }

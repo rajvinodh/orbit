@@ -27,7 +27,7 @@ during a test.
 
 ```kotlin
 dependencies {
-    androidTestImplementation("io.github.rajvinodh:orbit-client-android:1.0.1")
+    androidTestImplementation("io.github.rajvinodh:orbit-client-android:1.0.2")
 }
 ```
 
@@ -68,27 +68,27 @@ Build the CLI jar:
 ```bash
 git clone https://github.com/rajvinodh/orbit.git && cd orbit
 (cd orbit-report && npm ci)           # the report UI is bundled into the jar
-./gradlew :orbit-runner:shadowJar     # → orbit-runner/build/libs/orbit-runner-1.0.1.jar
+./gradlew :orbit-runner:shadowJar     # → orbit-runner/build/libs/orbit-runner-1.0.2.jar
 ```
 
 Run it:
 
 ```bash
-java -jar orbit-runner-1.0.1.jar <TEST_APK> <APP_APK> [OTHER_APKS...] [options]
+java -jar orbit-runner-1.0.2.jar <TEST_APK> <APP_APK> [OTHER_APKS...] [options]
 ```
 
 ```bash
 # Every connected device, default settings
-java -jar orbit-runner-1.0.1.jar app-debug-androidTest.apk app-debug.apk
+java -jar orbit-runner-1.0.2.jar app-debug-androidTest.apk app-debug.apk
 
 # One class on two specific devices, every test on both
-java -jar orbit-runner-1.0.1.jar app-debug-androidTest.apk app-debug.apk \
+java -jar orbit-runner-1.0.2.jar app-debug-androidTest.apk app-debug.apk \
   --class-name com.myapp.LoginTest \
   --serial emulator-5554 --serial emulator-5556 \
   --execution-mode FANOUT
 
 # Grant permissions, capture logcat and video, run only @Smoke tests
-java -jar orbit-runner-1.0.1.jar app-debug-androidTest.apk app-debug.apk \
+java -jar orbit-runner-1.0.2.jar app-debug-androidTest.apk app-debug.apk \
   --grant-all --logcat --video -e annotation com.myapp.Smoke
 ```
 
@@ -162,13 +162,13 @@ dependencyResolutionManagement {
 ```kotlin
 plugins {
     id("com.android.application")
-    id("io.github.rajvinodh.orbit") version "1.0.1"
+    id("io.github.rajvinodh.orbit") version "1.0.2"
 }
 
 apply(from = "orbit.gradle")      // your Orbit config, next to this file
 
 dependencies {
-    androidTestImplementation("io.github.rajvinodh:orbit-client-android:1.0.1")
+    androidTestImplementation("io.github.rajvinodh:orbit-client-android:1.0.2")
 }
 ```
 

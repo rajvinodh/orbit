@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag matching VERSION_NAME in gradle.properties, e.g. `git tag v1.0.1 && git push origin v1.0.1`.
+# Push a tag matching VERSION_NAME in gradle.properties, e.g. `git tag v1.0.2 && git push origin v1.0.2`.
 # Uploads orbit-runner, orbit-client, orbit-client-android and orbit-gradle-plugin (and its plugin
 # marker) to the Maven Central Portal.
 # The deployment then waits in https://central.sonatype.com/publishing/deployments for "Publish".

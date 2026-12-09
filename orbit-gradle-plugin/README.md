@@ -33,14 +33,14 @@ dependencyResolutionManagement {
 ```kotlin
 plugins {
     id("com.android.application")
-    id("io.github.rajvinodh.orbit") version "1.0.1"
+    id("io.github.rajvinodh.orbit") version "1.0.2"
 }
 
 apply(from = "orbit.gradle")   // your team's fixed Orbit config
 
 dependencies {
     // Device-side client (pulls in io.github.rajvinodh:orbit-client)
-    androidTestImplementation("io.github.rajvinodh:orbit-client-android:1.0.1")
+    androidTestImplementation("io.github.rajvinodh:orbit-client-android:1.0.2")
 }
 ```
 
@@ -126,5 +126,5 @@ logging never conflict with the copies AGP and Gradle bring into your build, and
 progress output streams to your console. To pin a different runner version than the plugin's own:
 
 ```groovy
-orbit { runnerVersion = "1.0.1" }
+orbit { runnerVersion = "1.0.2" }
 ```

@@ -8,7 +8,7 @@ All commands run from the repo root unless noted otherwise. Use `./gradlew` (the
 
 ```bash
 ./gradlew build                 # compile + test everything
-./gradlew :orbit-runner:shadowJar   # fat JAR of the CLI (orbit-runner/build/libs/orbit-runner-1.0.1.jar)
+./gradlew :orbit-runner:shadowJar   # fat JAR of the CLI (orbit-runner/build/libs/orbit-runner-1.0.2.jar)
 ./gradlew :orbit-runner:run --args="<test.apk> --serial emulator-5554"   # run the CLI directly via Gradle
 ```
 
@@ -58,7 +58,7 @@ publish an empty jar).
 ```bash
 # 1. Bump VERSION_NAME in gradle.properties, commit, push
 # 2. Tag. release.yml checks the tag matches VERSION_NAME, runs tests, signs and uploads
-git tag v1.0.1 && git push origin v1.0.1
+git tag v1.0.2 && git push origin v1.0.2
 # 3. Click "Publish" on the deployment at https://central.sonatype.com/publishing/deployments
 ```
 
